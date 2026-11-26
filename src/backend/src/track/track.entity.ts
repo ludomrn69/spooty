@@ -21,8 +21,17 @@ export class TrackEntity {
   @Column()
   name: string;
 
-  @Column()
-  spotifyUrl: string;
+  @Column({ nullable: true })
+  spotifyUrl?: string;
+
+  @Column({ nullable: true })
+  album?: string;
+
+  @Column({ nullable: true })
+  coverUrl?: string;
+
+  @Column({ nullable: true })
+  durationMs?: number;
 
   @Column({ nullable: true })
   youtubeUrl?: string;
@@ -33,7 +42,7 @@ export class TrackEntity {
   @Column({ nullable: true })
   error?: string;
 
-  @Column({ default: Date.now() })
+  @Column({ default: 0 })
   createdAt?: number;
 
   @ManyToOne(() => PlaylistEntity, (playlist) => playlist.tracks, {

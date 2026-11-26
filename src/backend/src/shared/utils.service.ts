@@ -17,6 +17,11 @@ export class UtilsService {
   }
 
   stripFileIllegalChars(text: string): string {
-    return text.replace(/[/\\?%*:|"<>]/g, '-');
+    const cleaned = String(text ?? '')
+      // eslint-disable-next-line no-control-regex
+      .replace(/[/\\?%*:|"<>\x00-\x1f]/g, '-')
+      .replace(/^[.\s]+|[.\s]+$/g, '')
+      .slice(0, 200);
+    return cleaned || 'untitled';
   }
 }

@@ -59,11 +59,13 @@ services:
 Spooty can be also build from source files on your own.
 
 #### Requirements
-- Node v18.19.1 (it is recommended to use `nvm` node version manager to install proper version of node)
-- Redis in memory cache
+- Node 22 (see `.nvmrc`)
+- [yt-dlp](https://github.com/yt-dlp/yt-dlp) (keep it up to date, YouTube changes often)
+- ffmpeg
+- Redis in memory cache (started automatically by Spooty when `REDIS_RUN=true`)
 
 #### Process
-- install Node v18.19.1 using `nvm install` and use that node version `nvm use`
+- install Node 22 using `nvm install` and use that node version `nvm use`
 - from project root install all dependencies using `npm install`
 - copy `.env.default` as `.env` in `src/backend` folder and modify desired environment properties (see [environment variables](#environment-variables))
 - build source files `npm run build`
@@ -74,16 +76,24 @@ Spooty can be also build from source files on your own.
 
 Some behaviour and settings of Spooty can be configured using environment variables and `.env` file.
 
- Name           | Default                                     | Description                                                                                                                                                      |
-----------------|---------------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------|
- DB_PATH        | `./config/db.sqlite` (relative to backend)  | Path where Spooty database will be stored                                                                                                                        |
- FE_PATH        | `../frontend/browser` (relative to backend) | Path to frontend part of application                                                                                                                             |
- DOWNLOADS_PATH | `./downloads` (relative to backend)         | Path where downaloded files will be stored                                                                                                                       |
- FORMAT         | `mp3`                                       | Format of downloaded files (currently fully supported only `mp3` but you can try whatever you want from [ffmpeg](https://ffmpeg.org/ffmpeg-formats.html#Muxers)) |
- PORT           | 3000                                        | Port of Spooty server                                                                                                                                            |
- REDIS_PORT     | 6379                                        | Port of Redis server                                                                                                                                             |
- REDIS_HOST     | localhost                                   | Host of Redis server                                                                                                                                             |
- RUN_REDIS      | false                                       | Whenever Redis server should be started from backend (recommended for Docker environment)                                                                        |
+| Name | Default | Description |
+| ---- | ------- | ----------- |
+| DB_PATH | `../../data/db.sqlite` | SQLite database (relative to `dist/backend`, or absolute) |
+| FE_PATH | `../frontend/browser` | Frontend build (relative to `dist/backend`) |
+| DOWNLOADS_PATH | `../../downloads` | Where files are stored (relative to `dist/backend`, or absolute) |
+| FORMAT | `mp3` | Output format (any [ffmpeg muxer](https://ffmpeg.org/ffmpeg-formats.html#Muxers); cover art only for `mp3`) |
+| AUDIO_BITRATE | `192k` | Output audio bitrate (empty = ffmpeg default) |
+| PORT | `3000` | Port of Spooty server |
+| REDIS_HOST / REDIS_PORT | `localhost` / `6379` | Redis server |
+| REDIS_RUN | `true` | Start `redis-server` from the backend |
+| SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET | | Spotify app credentials (optional). Without them, public embed pages are parsed instead |
+| SPOTIFY_MARKET | `FR` | Market used for Spotify API calls |
+| SPOTIFY_ARTIST_MAX_RELEASES | `10` | Number of latest releases fetched for an artist URL |
+| YT_DLP_PATH | `yt-dlp` | yt-dlp binary |
+| YT_DLP_JS_RUNTIMES | `node:<current node>` | JavaScript runtime(s) given to yt-dlp (`--js-runtimes`) |
+| YT_DLP_REMOTE_COMPONENTS | `ejs:github` | `--remote-components` passed to yt-dlp (empty to disable) |
+| YT_COOKIES_FILE | | Netscape cookies.txt for YouTube |
+| YT_COOKIES_FROM_BROWSER | | Browser to read YouTube cookies from (`safari`, `chrome`, `firefox`…) |
 
 # ⚖️ License
 [MIT](https://choosealicense.com/licenses/mit/)

@@ -4,3 +4,6 @@
 **/*.sqlite
 # Local Netlify folder
 .netlify
+/data
+/downloads
+src/backend/.env

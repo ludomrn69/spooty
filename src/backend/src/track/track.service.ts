@@ -56,7 +56,11 @@ export class TrackService {
   }
 
   async create(track: TrackEntity, playlist?: PlaylistEntity): Promise<void> {
-    const savedTrack = await this.repository.save({ ...track, playlist });
+    const savedTrack = await this.repository.save({
+      ...track,
+      createdAt: Date.now(),
+      playlist,
+    });
     await this.trackSearchQueue.add('', savedTrack, {
       jobId: `id-${savedTrack.id}`,
     });
@@ -85,25 +89,30 @@ export class TrackService {
       ...track,
       status: TrackStatusEnum.Searching,
     });
-    let updatedTrack: TrackEntity;
     try {
       const youtubeUrl = await this.youtubeService.findOnYoutubeOne(
         track.artist,
         track.name,
+        track.durationMs,
       );
-      updatedTrack = { ...track, youtubeUrl, status: TrackStatusEnum.Queued };
+      const updatedTrack = {
+        ...track,
+        youtubeUrl,
+        error: null,
+        status: TrackStatusEnum.Queued,
+      };
+      await this.update(track.id, updatedTrack);
+      await this.trackDownloadQueue.add('', updatedTrack, {
+        jobId: `id-${updatedTrack.id}`,
+      });
     } catch (err) {
       this.logger.error(err);
-      updatedTrack = {
+      await this.update(track.id, {
         ...track,
         error: String(err),
         status: TrackStatusEnum.Error,
-      };
+      });
     }
-    await this.trackDownloadQueue.add('', updatedTrack, {
-      jobId: `id-${updatedTrack.id}`,
-    });
-    await this.update(track.id, updatedTrack);
   }
 
   async downloadFromYoutube(track: TrackEntity): Promise<void> {
@@ -116,6 +125,9 @@ export class TrackService {
     });
     let error: string;
     try {
+      if (!track.youtubeUrl) {
+        throw new Error('No YouTube URL found for this track');
+      }
       const folderName = this.getFolderName(track, track.playlist);
       await this.youtubeService.downloadAndFormat(track, folderName);
     } catch (err) {
@@ -125,13 +137,13 @@ export class TrackService {
     const updatedTrack = {
       ...track,
       status: error ? TrackStatusEnum.Error : TrackStatusEnum.Completed,
-      ...(error ? { error } : {}),
+      error: error ?? null,
     };
     await this.update(track.id, updatedTrack);
   }
 
   getTrackFileName(track: TrackEntity): string {
-    const fileName = `${track.artist} - ${track.name.replace('/', '')}`;
+    const fileName = `${track.artist} - ${track.name}`;
     return `${this.utilsService.stripFileIllegalChars(fileName)}.${this.configService.get<string>(EnvironmentEnum.FORMAT)}`;
   }
 

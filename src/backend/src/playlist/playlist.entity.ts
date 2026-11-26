@@ -18,7 +18,7 @@ export class PlaylistEntity {
   @Column({ default: false })
   active?: boolean;
 
-  @Column({ default: () => Date.now() })
+  @Column({ default: 0 })
   createdAt?: number;
 
   @OneToMany(() => TrackEntity, (track) => track.playlist)

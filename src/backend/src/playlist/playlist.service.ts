@@ -7,9 +7,13 @@ import { WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server } from 'socket.io';
 import * as fs from 'fs';
 import { Interval } from '@nestjs/schedule';
-import { TrackStatusEnum } from '../track/track.entity';
+import { TrackEntity, TrackStatusEnum } from '../track/track.entity';
 import { UtilsService } from '../shared/utils.service';
-import { SpotifyService } from '../shared/spotify.service';
+import {
+  SpotifyCollection,
+  SpotifyService,
+  SpotifyTrack,
+} from '../shared/spotify.service';
 
 enum WsPlaylistOperation {
   New = 'playlistNew',
@@ -21,7 +25,7 @@ enum WsPlaylistOperation {
 @Injectable()
 export class PlaylistService {
   @WebSocketServer() io: Server;
-  private readonly logger = new Logger(TrackService.name);
+  private readonly logger = new Logger(PlaylistService.name);
 
   constructor(
     @InjectRepository(PlaylistEntity)
@@ -48,25 +52,22 @@ export class PlaylistService {
   }
 
   async create(playlist: PlaylistEntity): Promise<void> {
-    let detail;
+    let collection: SpotifyCollection | undefined;
     let playlist2Save: PlaylistEntity;
     try {
-      detail = await this.spotifyService.getPlaylistDetail(playlist.spotifyUrl);
-      playlist2Save = { ...playlist, name: detail.name };
+      collection = await this.spotifyService.getCollection(playlist.spotifyUrl);
+      playlist2Save = { ...playlist, name: collection.name };
       this.createPlaylistFolderStructure(playlist2Save.name);
     } catch (err) {
+      this.logger.error(err);
       playlist2Save = { ...playlist, error: String(err) };
     }
-    const savedPlaylist = await this.save(playlist2Save);
-    for (const track of detail.tracks ?? []) {
-      await this.trackService.create(
-        {
-          artist: track.artist,
-          name: track.name,
-          spotifyUrl: track.previewUrl,
-        },
-        savedPlaylist,
-      );
+    const savedPlaylist = await this.save({
+      ...playlist2Save,
+      createdAt: Date.now(),
+    });
+    for (const track of collection?.tracks ?? []) {
+      await this.trackService.create(this.toTrackEntity(track), savedPlaylist);
     }
   }
 
@@ -93,36 +94,57 @@ export class PlaylistService {
 
   private createPlaylistFolderStructure(playlistName: string): void {
     const playlistPath = this.utilsService.getPlaylistFolderPath(playlistName);
-    !fs.existsSync(playlistPath) && fs.mkdirSync(playlistPath);
+    fs.mkdirSync(playlistPath, { recursive: true });
   }
 
   @Interval(3_600_000)
   async checkActivePlaylists(): Promise<void> {
     const activePlaylists = await this.findAll({}, { active: true });
     for (const playlist of activePlaylists) {
-      let tracks = [];
+      let tracks: SpotifyTrack[] = [];
       try {
-        tracks = await this.spotifyService.getPlaylistTracks(playlist.spotifyUrl);
+        tracks = (await this.spotifyService.getCollection(playlist.spotifyUrl))
+          .tracks;
         this.createPlaylistFolderStructure(playlist.name);
-      } catch (err) {
-        await this.update(playlist.id, { ...playlist, error: String(err) });
-      }
-      for (const track of tracks ?? []) {
-        const track2Save = {
-          artist: track.artist,
-          name: track.name,
-          spotifyUrl: track.previewUrl,
-        };
-        const isExist = !!(
-          await this.trackService.getAll({
-            ...track2Save,
-            playlist: { id: playlist.id },
-          })
-        ).length;
-        if (!isExist) {
-          await this.trackService.create(track2Save, playlist);
+        if (playlist.error) {
+          await this.update(playlist.id, { error: null });
         }
+      } catch (err) {
+        this.logger.error(err);
+        await this.update(playlist.id, { error: String(err) });
+        continue;
+      }
+      const existing = await this.trackService.getAllByPlaylist(playlist.id);
+      const known = new Set<string>();
+      existing.forEach((t) => {
+        t.spotifyUrl && known.add(t.spotifyUrl);
+        known.add(this.trackKey(t));
+      });
+      for (const track of tracks) {
+        if (
+          (track.spotifyUrl && known.has(track.spotifyUrl)) ||
+          known.has(this.trackKey(track))
+        ) {
+          continue;
+        }
+        this.logger.log(`New track in "${playlist.name}": ${track.artist} - ${track.name}`);
+        await this.trackService.create(this.toTrackEntity(track), playlist);
       }
     }
+  }
+
+  private toTrackEntity(track: SpotifyTrack): TrackEntity {
+    return {
+      artist: track.artist,
+      name: track.name,
+      album: track.album,
+      spotifyUrl: track.spotifyUrl,
+      durationMs: track.durationMs,
+      coverUrl: track.coverUrl,
+    };
+  }
+
+  private trackKey(track: { artist: string; name: string }): string {
+    return `${track.artist}|${track.name}`.toLowerCase();
   }
 }
