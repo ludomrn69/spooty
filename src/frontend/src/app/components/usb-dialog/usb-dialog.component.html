@@ -1,0 +1,95 @@
+@if (playlist(); as playlist) {
+  <div class="modal is-active">
+    <div class="modal-background" (click)="copying() || close()"></div>
+    <div class="modal-card">
+      <header class="modal-card-head">
+        <p class="modal-card-title">
+          <i class="fa-brands fa-usb"></i>&nbsp; Copier sur une clé USB
+        </p>
+        <button class="delete" aria-label="Fermer" [disabled]="copying()" (click)="close()"></button>
+      </header>
+
+      <section class="modal-card-body">
+        <p class="mb-4"><strong>{{ playlist.name }}</strong></p>
+
+        @if (!supported()) {
+          <div class="notification is-warning">La copie sur clé USB ne fonctionne que sur Mac.</div>
+        } @else {
+          <div class="is-flex is-justify-content-space-between is-align-items-center mb-2">
+            <span class="has-text-weight-semibold">Clés branchées</span>
+            <button class="button is-small" [class.is-loading]="loading()" [disabled]="copying()" (click)="refresh()"
+                    title="Rechercher à nouveau les clés">
+              <i class="fa-solid fa-rotate"></i>&nbsp; Actualiser
+            </button>
+          </div>
+
+          @for (volume of volumes(); track volume.path) {
+            <label class="box volume mb-2" [class.is-selected]="volume.path === selected()">
+              <input type="radio" name="volume" [value]="volume.path" [checked]="volume.path === selected()"
+                     [disabled]="copying()" (change)="select(volume.path)">
+              <span class="ml-2">
+                <strong>{{ volume.name }}</strong>
+                <span class="has-text-grey"> · {{ volume.filesystemName }} · {{ size(volume.freeBytes) }} libres</span>
+                @if (!volume.carFriendly) {
+                  <br><span class="has-text-warning-dark is-size-7">
+                    <i class="fa-solid fa-triangle-exclamation"></i>
+                    Pas en FAT32 : beaucoup d'autoradios ne la liront pas. Formate-la en « MS-DOS (FAT) »
+                    dans Utilitaire de disque (cela efface la clé).
+                  </span>
+                }
+              </span>
+            </label>
+          } @empty {
+            @if (!loading()) {
+              <div class="notification is-light">
+                Aucune clé USB trouvée. Branche-la, attends qu'elle apparaisse dans le Finder, puis clique sur
+                « Actualiser ».
+              </div>
+            }
+          }
+
+          @if (copy(); as copy) {
+            <div class="mt-4">
+              @if (copy.done && !copy.error) {
+                <div class="notification is-success is-light">
+                  <i class="fa-solid fa-check"></i>&nbsp;
+                  Copie terminée : {{ copy.copiedFiles }} morceau(x) copié(s){{
+                    copy.skippedFiles ? ', ' + copy.skippedFiles + ' déjà présent(s)' : '' }}.
+                  Tu peux éjecter la clé.
+                </div>
+              } @else if (copy.error) {
+                <div class="notification is-danger is-light">{{ copy.error }}</div>
+              } @else {
+                <p class="mb-1">Copie en cours : {{ copy.copiedFiles }} / {{ copy.totalFiles || '…' }}</p>
+                <progress class="progress is-primary" [value]="percent()" max="100">{{ percent() }} %</progress>
+              }
+            </div>
+          }
+
+          @if (ejected(); as name) {
+            <div class="notification is-success is-light mt-4">
+              <i class="fa-solid fa-eject"></i>&nbsp; « {{ name }} » est éjectée, tu peux la débrancher.
+            </div>
+          }
+
+          @if (error(); as error) {
+            <div class="notification is-danger is-light mt-4">{{ error }}</div>
+          }
+        }
+      </section>
+
+      <footer class="modal-card-foot is-justify-content-flex-end buttons">
+        <button class="button" [disabled]="copying()" (click)="close()">Fermer</button>
+        @if (copy()?.done && !copy()?.error && selectedVolume()) {
+          <button class="button is-warning" [class.is-loading]="ejecting()" (click)="eject()">
+            <i class="fa-solid fa-eject"></i>&nbsp; Éjecter la clé
+          </button>
+        }
+        <button class="button is-primary" [class.is-loading]="copying()"
+                [disabled]="!selected() || copying() || !supported()" (click)="start()">
+          <i class="fa-solid fa-copy"></i>&nbsp; Copier
+        </button>
+      </footer>
+    </div>
+  </div>
+}

@@ -5,13 +5,14 @@ import { TrackEntity, TrackStatusEnum } from './track.entity';
 import { PlaylistEntity } from '../playlist/playlist.entity';
 import { ConfigService } from '@nestjs/config';
 import { resolve } from 'path';
+import * as fs from 'fs';
 import { WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server } from 'socket.io';
 import { EnvironmentEnum } from '../environmentEnum';
 import { UtilsService } from '../shared/utils.service';
-import { Queue } from 'bullmq';
-import { InjectQueue } from '@nestjs/bullmq';
 import { YoutubeService } from '../shared/youtube.service';
+import { SpotifyService } from '../shared/spotify.service';
+import { WorkQueue } from '../shared/work-queue';
 
 enum WsTrackOperation {
   New = 'trackNew',
@@ -19,21 +20,36 @@ enum WsTrackOperation {
   Delete = 'trackDelete',
 }
 
+const DEFAULT_DOWNLOAD_CONCURRENCY = 3;
+/** Searches are quick, and too many at once would get Spooty blocked by YouTube */
+const SEARCH_CONCURRENCY = 2;
+
 @WebSocketGateway()
 @Injectable()
 export class TrackService implements OnApplicationBootstrap {
   @WebSocketServer() io: Server;
   private readonly logger = new Logger(TrackService.name);
+  readonly searchQueue: WorkQueue<TrackEntity>;
+  readonly downloadQueue: WorkQueue<TrackEntity>;
 
   constructor(
     @InjectRepository(TrackEntity)
     private repository: Repository<TrackEntity>,
-    @InjectQueue('track-download-processor') private trackDownloadQueue: Queue,
-    @InjectQueue('track-search-processor') private trackSearchQueue: Queue,
     private readonly configService: ConfigService,
     private readonly utilsService: UtilsService,
     private readonly youtubeService: YoutubeService,
-  ) {}
+    private readonly spotifyService: SpotifyService,
+  ) {
+    const configured = Number(this.configService.get<string>(EnvironmentEnum.DOWNLOAD_CONCURRENCY));
+    const downloadConcurrency =
+      Number.isInteger(configured) && configured > 0 ? configured : DEFAULT_DOWNLOAD_CONCURRENCY;
+    this.searchQueue = new WorkQueue('search', SEARCH_CONCURRENCY, (track) =>
+      this.findOnYoutube(track),
+    );
+    this.downloadQueue = new WorkQueue('download', downloadConcurrency, (track) =>
+      this.downloadFromYoutube(track),
+    );
+  }
 
   getAll(
     where?: { [key: string]: any },
@@ -61,9 +77,7 @@ export class TrackService implements OnApplicationBootstrap {
       createdAt: Date.now(),
       playlist,
     });
-    await this.trackSearchQueue.add('', savedTrack, {
-      jobId: `id-${savedTrack.id}`,
-    });
+    this.searchQueue.add(this.jobKey(savedTrack), savedTrack);
     this.io.emit(WsTrackOperation.New, {
       track: savedTrack,
       playlistId: playlist.id,
@@ -71,7 +85,7 @@ export class TrackService implements OnApplicationBootstrap {
   }
 
   async update(id: number, track: TrackEntity): Promise<void> {
-    await this.repository.update(id, track);
+    await this.repository.update(id, this.withoutRelations(track));
     this.io.emit(WsTrackOperation.Update, track);
   }
 
@@ -83,15 +97,15 @@ export class TrackService implements OnApplicationBootstrap {
     // Reset the status first, otherwise it could overwrite the progress of the new job
     const resetTrack = { ...track, status: TrackStatusEnum.New, error: null };
     await this.update(id, resetTrack);
-    await this.trackSearchQueue.add('', resetTrack, { jobId: `id-${id}` });
+    this.searchQueue.add(this.jobKey(resetTrack), resetTrack);
   }
 
   /**
-   * The queues live in Redis, which Spooty starts without persistence: tracks that were
-   * waiting or in progress when the app stopped would stay stuck forever. Re-queue them.
+   * The queues only live in memory: tracks that were waiting or in progress when the app
+   * stopped are queued again at startup.
    */
   onApplicationBootstrap(): void {
-    // Not awaited: the server must start even if Redis is not reachable yet
+    // Not awaited: the server must start even if this fails
     this.resumeUnfinishedTracks().catch((err) =>
       this.logger.error(`Unable to resume unfinished tracks: ${err}`),
     );
@@ -109,19 +123,21 @@ export class TrackService implements OnApplicationBootstrap {
       },
       { playlist: true },
     );
-    for (const track of unfinished) {
+    let resumed = 0;
+    // Oldest first, so that an album keeps its order
+    for (const track of unfinished.sort((a, b) => (a.id ?? 0) - (b.id ?? 0))) {
       if (!track.playlist) {
         continue;
       }
-      // jobId deduplication: tracks still queued in a persistent Redis are not added twice
       const canDownload =
         track.youtubeUrl &&
         [TrackStatusEnum.Queued, TrackStatusEnum.Downloading].includes(track.status);
-      const queue = canDownload ? this.trackDownloadQueue : this.trackSearchQueue;
-      await queue.add('', track, { jobId: `id-${track.id}` });
+      const queue = canDownload ? this.downloadQueue : this.searchQueue;
+      queue.add(this.jobKey(track), track);
+      resumed++;
     }
-    if (unfinished.length) {
-      this.logger.log(`Resumed ${unfinished.length} unfinished track(s)`);
+    if (resumed) {
+      this.logger.log(`Resumed ${resumed} unfinished track(s)`);
     }
   }
 
@@ -129,26 +145,30 @@ export class TrackService implements OnApplicationBootstrap {
     if (!(await this.get(track.id))) {
       return;
     }
+    // Already downloaded (same album added again, playlist removed then added back…)
+    if (track.playlist && this.isDownloaded(track)) {
+      await this.update(track.id, { ...track, status: TrackStatusEnum.Completed, error: null });
+      return;
+    }
     await this.update(track.id, {
       ...track,
       status: TrackStatusEnum.Searching,
     });
     try {
+      const details = await this.completeDetails(track);
       const youtubeUrl = await this.youtubeService.findOnYoutubeOne(
-        track.artist,
-        track.name,
-        track.durationMs,
+        details.artist,
+        details.name,
+        details.durationMs,
       );
       const updatedTrack = {
-        ...track,
+        ...details,
         youtubeUrl,
         error: null,
         status: TrackStatusEnum.Queued,
       };
       await this.update(track.id, updatedTrack);
-      await this.trackDownloadQueue.add('', updatedTrack, {
-        jobId: `id-${updatedTrack.id}`,
-      });
+      this.downloadQueue.add(this.jobKey(updatedTrack), updatedTrack);
     } catch (err) {
       this.logger.error(err);
       await this.update(track.id, {
@@ -163,6 +183,10 @@ export class TrackService implements OnApplicationBootstrap {
     if (!(await this.get(track.id))) {
       return;
     }
+    if (track.playlist && this.isDownloaded(track)) {
+      await this.update(track.id, { ...track, status: TrackStatusEnum.Completed, error: null });
+      return;
+    }
     await this.update(track.id, {
       ...track,
       status: TrackStatusEnum.Downloading,
@@ -170,7 +194,7 @@ export class TrackService implements OnApplicationBootstrap {
     let error: string;
     try {
       if (!track.youtubeUrl) {
-        throw new Error('No YouTube URL found for this track');
+        throw new Error('Aucune vidéo YouTube trouvée pour ce morceau');
       }
       const folderName = this.getFolderName(track, track.playlist);
       await this.youtubeService.downloadAndFormat(track, folderName);
@@ -184,6 +208,37 @@ export class TrackService implements OnApplicationBootstrap {
       error: error ?? null,
     };
     await this.update(track.id, updatedTrack);
+  }
+
+  /**
+   * Playlists read from Spotify's public pages give neither the album nor the cover:
+   * fetch them for this track. Never fails: the track is downloaded anyway.
+   */
+  private async completeDetails(track: TrackEntity): Promise<TrackEntity> {
+    const missing = !track.album || !track.albumArtist || !track.coverUrl || !track.year;
+    if (!missing || !track.spotifyUrl) {
+      return track;
+    }
+    try {
+      const details = await this.spotifyService.getTrackDetails(track.spotifyUrl);
+      // Keep what we already have: name and artist must match the file name
+      const completed: TrackEntity = {
+        ...track,
+        album: track.album || details.album,
+        albumArtist: track.albumArtist || details.albumArtist,
+        year: track.year || details.year,
+        coverUrl: track.coverUrl || details.coverUrl,
+        durationMs: track.durationMs || details.durationMs,
+      };
+      return completed;
+    } catch (err) {
+      this.logger.warn(`Unable to complete the details of "${track.artist} - ${track.name}": ${err}`);
+      return track;
+    }
+  }
+
+  isDownloaded(track: TrackEntity): boolean {
+    return fs.existsSync(this.getFolderName(track, track.playlist));
   }
 
   getTrackFileName(track: TrackEntity): string {
@@ -200,5 +255,16 @@ export class TrackService implements OnApplicationBootstrap {
       this.utilsService.getPlaylistFolderPath(playlist.name),
       this.getTrackFileName(track),
     );
+  }
+
+  private jobKey(track: TrackEntity): string {
+    return `id-${track.id}`;
+  }
+
+  /** The playlist relation cannot be written through repository.update() */
+  private withoutRelations(track: TrackEntity): TrackEntity {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { playlist, ...columns } = track;
+    return columns;
   }
 }

@@ -4,41 +4,47 @@
       <i class="fa-brands fa-spotify"></i>
       <span>Spooty</span>
     </p>
-    <p class="subtitle">Self-hosted spotify downloader</p>
+    <p class="subtitle">Tes albums et playlists Spotify en MP3, prêts pour la clé USB</p>
   </div>
 </section>
 
 <section class="hero">
   <div class="hero-body">
     <div class="box">
-      <p class="subtitle">Download</p>
-      <div class="is-flex">
-        <input class="input" type="text" [(ngModel)]="url" placeholder="Paste playlist/song/artist url"/>
-        <button class="button is-primary"
+      <p class="subtitle">Télécharger</p>
+      <form class="is-flex" (ngSubmit)="download()">
+        <input class="input" type="text" name="url" [(ngModel)]="url"
+               placeholder="Colle un lien Spotify : album, playlist, titre ou artiste"/>
+        <button class="button is-primary" type="submit"
                 [class.is-loading]="(createLoading$ | async)?.isLoading"
-                (click)="download()"
-                [disabled]="!url"
+                [disabled]="!url.trim()"
         >
-          <i class="fa-solid fa-download"></i> Download
+          <i class="fa-solid fa-download"></i>&nbsp; Télécharger
         </button>
-      </div>
+      </form>
+      <p *ngIf="(createLoading$ | async)?.isError" class="help is-danger">
+        Spooty n'a pas pu ajouter ce lien. Vérifie qu'il s'agit bien d'un lien Spotify.
+      </p>
     </div>
     <hr>
     <div class="box">
     <div class="is-flex is-justify-content-space-between">
-      <p class="subtitle">Playlists</p>
+      <p class="subtitle">Téléchargements</p>
       <div class="buttons has-addons">
-        <button class="button is-outlined is-success" title="Remove completed from list" (click)="deleteCompleted()">
+        <button class="button is-outlined is-success" title="Retirer de la liste ceux qui sont terminés (les fichiers restent sur le disque)" (click)="deleteCompleted()">
           <i class="fa-solid fa-check"></i>
         </button>
-        <button class="button is-outlined is-danger" title="Remove failed from list" (click)="deleteFailed()">
+        <button class="button is-outlined is-danger" title="Retirer de la liste ceux qui ont échoué" (click)="deleteFailed()">
           <i class="fa-solid fa-xmark"></i>
         </button>
       </div>
     </div>
       <app-playlist-box *ngFor="let playlist of playlists$ | async" [playlist]="playlist"></app-playlist-box>
+      <p *ngIf="!(playlists$ | async)?.length" class="has-text-grey">
+        Rien pour l'instant : colle un lien Spotify ci-dessus.
+      </p>
     </div>
   </div>
 </section>
 
-
+<app-usb-dialog></app-usb-dialog>

@@ -27,6 +27,14 @@ export class TrackEntity {
   @Column({ nullable: true })
   album?: string;
 
+  /** Main artist(s) of the album: lets car radios keep an album together despite featurings */
+  @Column({ nullable: true })
+  albumArtist?: string;
+
+  /** Release year of the album */
+  @Column({ nullable: true })
+  year?: number;
+
   @Column({ nullable: true })
   coverUrl?: string;
 
@@ -36,6 +44,10 @@ export class TrackEntity {
   /** Position in the Spotify album/playlist (1-based), written in the file name and tags */
   @Column({ nullable: true })
   trackNumber?: number;
+
+  /** Number of tracks in the album/playlist, written as "3/14" in the tags */
+  @Column({ nullable: true })
+  trackTotal?: number;
 
   /** File name without extension, fixed at creation so the file can always be found again */
   @Column({ nullable: true })

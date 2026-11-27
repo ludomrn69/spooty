@@ -30,6 +30,7 @@ describe('PlaylistService', () => {
       trackService as any,
       utilsService as any,
       spotifyService as any,
+      {} as any,
     );
     service.io = { emit: jest.fn() } as any;
   });
@@ -40,7 +41,7 @@ describe('PlaylistService', () => {
     await service.create({ spotifyUrl: 'https://open.spotify.com/playlist/x' } as PlaylistEntity);
 
     expect(repository.save).toHaveBeenCalledWith(
-      expect.objectContaining({ name: 'Empty', error: 'No track found in "Empty"' }),
+      expect.objectContaining({ name: 'Empty', error: 'Aucun morceau trouvé dans « Empty »' }),
     );
     expect(trackService.create).not.toHaveBeenCalled();
   });
@@ -94,8 +95,8 @@ describe('PlaylistService', () => {
       name: 'Album',
       type: 'album',
       tracks: [
-        { name: 'Intro', artist: 'A' },
-        { name: 'Outro: the end?', artist: 'A' },
+        { name: 'Intro', artist: 'A', album: 'Album', albumArtist: 'A', year: 2005 },
+        { name: 'Outro: the end?', artist: 'A, B', album: 'Album', albumArtist: 'A', year: 2005 },
       ],
     });
 
@@ -103,7 +104,11 @@ describe('PlaylistService', () => {
 
     expect(trackService.create.mock.calls.map((c) => [c[0].trackNumber, c[0].fileName])).toEqual([
       [1, '01 - A - Intro'],
-      [2, '02 - A - Outro- the end-'],
+      [2, '02 - A, B - Outro- the end-'],
     ]);
+    // Everything the tags need: "2/2", album artist despite the featuring, year
+    expect(trackService.create.mock.calls[1][0]).toEqual(
+      expect.objectContaining({ trackTotal: 2, album: 'Album', albumArtist: 'A', year: 2005 }),
+    );
   });
 });

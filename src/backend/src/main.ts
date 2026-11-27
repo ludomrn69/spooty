@@ -3,7 +3,6 @@ import { Logger } from '@nestjs/common';
 import { AppModule } from './app.module';
 import * as fs from 'fs';
 import { resolve } from 'path';
-import { spawn } from 'child_process';
 import { EnvironmentEnum } from './environmentEnum';
 
 const logger = new Logger('Bootstrap');
@@ -17,34 +16,17 @@ function ensureDownloadsFolder(): void {
   logger.log(`Downloads folder: ${folderName}`);
 }
 
-function startRedisIfRequested(): void {
-  // Note: Boolean('false') === true, so compare the string explicitly
-  if (process.env[EnvironmentEnum.REDIS_RUN]?.trim().toLowerCase() !== 'true') {
-    return;
-  }
-  const port = process.env[EnvironmentEnum.REDIS_PORT] || '6379';
-  const redis = spawn('redis-server', ['--port', port, '--save', '', '--appendonly', 'no'], {
-    stdio: 'ignore',
-  });
-  redis.on('error', (err) =>
-    logger.error(`Unable to start redis-server (${err.message}). Install it (macOS: brew install redis) or set REDIS_RUN=false.`),
-  );
-  process.on('exit', () => redis.kill());
-  ['SIGINT', 'SIGTERM'].forEach((signal) =>
-    process.on(signal, () => {
-      redis.kill();
-      process.exit(0);
-    }),
-  );
-}
-
 async function bootstrap() {
   ensureDownloadsFolder();
-  startRedisIfRequested();
   const app = await NestFactory.create(AppModule);
+  app.enableShutdownHooks();
   app.setGlobalPrefix('api');
-  const port = process.env[EnvironmentEnum.PORT] || 3000;
-  await app.listen(port);
-  logger.log(`Spooty is running on http://localhost:${port}`);
+  const port = Number(process.env[EnvironmentEnum.PORT] || 3000);
+  // Only reachable from this computer by default: Spooty has no password.
+  // Set HOST=0.0.0.0 to open it to the local network (Docker does).
+  const host = process.env[EnvironmentEnum.HOST]?.trim() || '127.0.0.1';
+  await app.listen(port, host);
+  const shownHost = ['127.0.0.1', '0.0.0.0', '::'].includes(host) ? 'localhost' : host;
+  logger.log(`Spooty is running on http://${shownHost}:${port}`);
 }
 bootstrap();

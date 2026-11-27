@@ -1,4 +1,10 @@
-import { Injectable, Logger } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { PlaylistEntity } from './playlist.entity';
@@ -14,11 +20,14 @@ import {
   SpotifyService,
   SpotifyTrack,
 } from '../shared/spotify.service';
+import { UsbService } from '../shared/usb.service';
 
 enum WsPlaylistOperation {
   New = 'playlistNew',
   Update = 'playlistUpdate',
   Delete = 'playlistDelete',
+  UsbCopyProgress = 'usbCopyProgress',
+  UsbCopyDone = 'usbCopyDone',
 }
 
 @WebSocketGateway()
@@ -26,6 +35,8 @@ enum WsPlaylistOperation {
 export class PlaylistService {
   @WebSocketServer() io: Server;
   private readonly logger = new Logger(PlaylistService.name);
+  /** Playlists being copied to a USB key */
+  private readonly copying = new Set<number>();
 
   constructor(
     @InjectRepository(PlaylistEntity)
@@ -33,6 +44,7 @@ export class PlaylistService {
     private readonly trackService: TrackService,
     private readonly utilsService: UtilsService,
     private readonly spotifyService: SpotifyService,
+    private readonly usbService: UsbService,
   ) {}
 
   findAll(
@@ -58,7 +70,7 @@ export class PlaylistService {
       collection = await this.spotifyService.getCollection(playlist.spotifyUrl);
       playlist2Save = { ...playlist, name: collection.name };
       if (!collection.tracks.length) {
-        playlist2Save.error = `No track found in "${collection.name}"`;
+        playlist2Save.error = `Aucun morceau trouvé dans « ${collection.name} »`;
       } else {
         this.createPlaylistFolderStructure(playlist2Save.name);
       }
@@ -98,6 +110,42 @@ export class PlaylistService {
         await this.trackService.retry(track.id);
       }
     }
+  }
+
+  async openFolder(id: number): Promise<void> {
+    await this.usbService.openFolder(this.getFolder(await this.findOne(id)));
+  }
+
+  /**
+   * Starts copying the downloaded files of a playlist to a USB key. It can take minutes:
+   * answers right away, the progress and the result are sent through the websocket.
+   */
+  async copyToUsb(id: number, volumePath: string): Promise<void> {
+    const folder = this.getFolder(await this.findOne(id));
+    if (!fs.existsSync(folder)) {
+      throw new BadRequestException('Aucun morceau téléchargé à copier');
+    }
+    if (this.copying.has(id)) {
+      throw new ConflictException('Une copie de cette playlist est déjà en cours');
+    }
+    this.copying.add(id);
+    this.usbService
+      .copyFolder(folder, volumePath, (progress) =>
+        this.io.emit(WsPlaylistOperation.UsbCopyProgress, { playlistId: id, ...progress }),
+      )
+      .then((result) => this.io.emit(WsPlaylistOperation.UsbCopyDone, { playlistId: id, ...result }))
+      .catch((err) => {
+        this.logger.error(`Copy of playlist ${id} to ${volumePath} failed: ${err}`);
+        this.io.emit(WsPlaylistOperation.UsbCopyDone, { playlistId: id, error: err.message ?? String(err) });
+      })
+      .finally(() => this.copying.delete(id));
+  }
+
+  private getFolder(playlist: PlaylistEntity | null): string {
+    if (!playlist?.name) {
+      throw new NotFoundException('Playlist introuvable');
+    }
+    return this.utilsService.getPlaylistFolderPath(playlist.name);
   }
 
   private createPlaylistFolderStructure(playlistName: string): void {
@@ -153,10 +201,13 @@ export class PlaylistService {
       artist: track.artist,
       name: track.name,
       album: track.album,
+      albumArtist: track.albumArtist,
+      year: track.year,
       spotifyUrl: track.spotifyUrl,
       durationMs: track.durationMs,
       coverUrl: track.coverUrl,
       trackNumber: position,
+      trackTotal: total,
       fileName: this.utilsService.buildTrackFileName(track, position, total),
     };
   }

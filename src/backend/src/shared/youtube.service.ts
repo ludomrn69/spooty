@@ -8,18 +8,12 @@ import { dirname, join } from 'path';
 import * as ffmpeg from 'fluent-ffmpeg';
 import { EnvironmentEnum } from '../environmentEnum';
 import { TrackEntity } from '../track/track.entity';
+import { pickBestCandidate, YoutubeCandidate } from './youtube-match';
 
 const execFileAsync = promisify(execFile);
-const SEARCH_RESULTS = 5;
-const DURATION_TOLERANCE_S = 15;
+const SEARCH_RESULTS = 8;
 const SEARCH_TIMEOUT_MS = 2 * 60_000;
 const DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
-
-interface SearchResult {
-  url: string;
-  title: string;
-  duration?: number;
-}
 
 @Injectable()
 export class YoutubeService implements OnModuleInit {
@@ -53,7 +47,7 @@ export class YoutubeService implements OnModuleInit {
       '--',
       `ytsearch${SEARCH_RESULTS}:${query}`,
     ]);
-    const results: SearchResult[] = stdout
+    const results: YoutubeCandidate[] = stdout
       .split('\n')
       .filter((line) => line.trim().startsWith('{'))
       .map((line) => JSON.parse(line))
@@ -62,17 +56,13 @@ export class YoutubeService implements OnModuleInit {
         url: e.url?.startsWith('http') ? e.url : `https://www.youtube.com/watch?v=${e.id}`,
         title: e.title,
         duration: e.duration ?? undefined,
+        channel: e.channel ?? e.uploader ?? undefined,
+        viewCount: e.view_count ?? undefined,
       }));
     if (!results.length) {
-      throw new Error(`No YouTube result for "${query}"`);
+      throw new Error(`Aucun résultat YouTube pour « ${query} »`);
     }
-    const target = durationMs ? durationMs / 1000 : undefined;
-    const best =
-      (target &&
-        results.find(
-          (r) => r.duration && Math.abs(r.duration - target) <= DURATION_TOLERANCE_S,
-        )) ||
-      results[0];
+    const best = pickBestCandidate(results, { artist, name, durationMs });
     this.logger.debug(`Found "${query}" -> ${best.title} (${best.url})`);
     return best.url;
   }
@@ -82,7 +72,8 @@ export class YoutubeService implements OnModuleInit {
     this.logger.debug(`Downloading ${track.artist} - ${track.name} (${track.youtubeUrl})`);
     const format = this.configService.get<string>(EnvironmentEnum.FORMAT) || 'mp3';
     const workDir = await fs.promises.mkdtemp(join(tmpdir(), 'spooty-'));
-    const tmpFile = `${filePath}.part`;
+    // Unique per track: the same album added twice must not write into the same file
+    const tmpFile = `${filePath}.${track.id ?? process.pid}.part`;
     try {
       // The playlist folder may have been removed by hand since the playlist was added
       await fs.promises.mkdir(dirname(filePath), { recursive: true });
@@ -102,7 +93,7 @@ export class YoutubeService implements OnModuleInit {
         ? printed
         : (await fs.promises.readdir(workDir)).map((f) => join(workDir, f))[0];
       if (!source) {
-        throw new Error('yt-dlp did not produce any file');
+        throw new Error("yt-dlp n'a produit aucun fichier");
       }
       // 2. ffmpeg converts it, adds tags and the cover
       const cover = format === 'mp3' ? await this.fetchCover(track.coverUrl, workDir) : undefined;
@@ -129,15 +120,17 @@ export class YoutubeService implements OnModuleInit {
       const command = ffmpeg(source);
       const options = [
         '-map_metadata', '-1',
-        '-metadata', `title=${track.name}`,
-        '-metadata', `artist=${track.artist}`,
-        ...(track.album ? ['-metadata', `album=${track.album}`] : []),
-        ...(track.trackNumber ? ['-metadata', `track=${track.trackNumber}`] : []),
+        ...this.metadataOptions(track),
       ];
+      if (format === 'mp3') {
+        // ID3v2.4 (ffmpeg's default) is unreadable by many car radios: write v2.3,
+        // plus an ID3v1 tag for the oldest ones
+        options.push('-id3v2_version', '3', '-write_id3v1', '1');
+      }
       if (cover) {
         command.input(cover);
         options.push(
-          '-map', '0:a', '-map', '1:v', '-c:v', 'copy', '-id3v2_version', '3',
+          '-map', '0:a', '-map', '1:v', '-c:v', 'copy',
           '-metadata:s:v', 'title=Album cover', '-metadata:s:v', 'comment=Cover (front)',
         );
       } else {
@@ -153,6 +146,25 @@ export class YoutubeService implements OnModuleInit {
         .on('end', () => resolve())
         .save(target);
     });
+  }
+
+  /** ffmpeg options writing the tags: title, artist, album, album artist, year, "3/14" */
+  metadataOptions(track: TrackEntity): string[] {
+    const tags: [string, string | number | undefined][] = [
+      ['title', track.name],
+      ['artist', track.artist],
+      ['album', track.album],
+      ['album_artist', track.albumArtist],
+      ['date', track.year],
+      [
+        'track',
+        track.trackNumber &&
+          (track.trackTotal ? `${track.trackNumber}/${track.trackTotal}` : track.trackNumber),
+      ],
+    ];
+    return tags
+      .filter(([, value]) => value !== undefined && value !== null && value !== '')
+      .flatMap(([key, value]) => ['-metadata', `${key}=${value}`]);
   }
 
   private async runYtDlp(

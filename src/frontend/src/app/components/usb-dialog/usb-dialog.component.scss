@@ -1,0 +1,15 @@
+.volume {
+  display: flex;
+  align-items: flex-start;
+  cursor: pointer;
+  padding: 0.75rem 1rem;
+  border: 2px solid transparent;
+
+  &.is-selected {
+    border-color: var(--bulma-primary);
+  }
+
+  input {
+    margin-top: 0.3rem;
+  }
+}

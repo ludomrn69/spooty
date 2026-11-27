@@ -23,6 +23,8 @@ export interface SpotifyTrack {
   name: string;
   artist: string;
   album?: string;
+  albumArtist?: string;
+  year?: number;
   spotifyUrl?: string;
   durationMs?: number;
   coverUrl?: string;
@@ -67,6 +69,36 @@ export class SpotifyService {
     return { ...collection, tracks: this.dedupe(collection.tracks) };
   }
 
+  /**
+   * Details of a single track. Playlists read from the public embed page come without
+   * album nor cover: this fills the gaps, one track at a time.
+   */
+  async getTrackDetails(spotifyUrl: string): Promise<Partial<SpotifyTrack>> {
+    const ref = await this.parseUrl(spotifyUrl);
+    if (ref.type !== 'track') {
+      throw new Error(`Not a track URL: ${spotifyUrl}`);
+    }
+    if (this.hasCredentials()) {
+      try {
+        const track = await this.apiGet(`/tracks/${ref.id}`, this.marketParam());
+        return this.mapApiTrack(track, track.album);
+      } catch (err) {
+        this.logger.warn(`Spotify API failed for track ${ref.id} (${err}), using the embed page`);
+      }
+    }
+    // The embed page has the cover and the release date, but not the album name
+    const data = await spotifyUrlInfo.getData(`https://open.spotify.com/track/${ref.id}`);
+    const images = data?.visualIdentity?.image ?? data?.coverArt?.sources ?? [];
+    const cover = [...images].sort(
+      (a, b) => (b.maxWidth ?? b.width ?? 0) - (a.maxWidth ?? a.width ?? 0),
+    )[0]?.url;
+    return {
+      durationMs: data?.duration,
+      year: this.parseYear(data?.releaseDate?.isoString),
+      coverUrl: this.biggestCoverVariant(cover),
+    };
+  }
+
   async parseUrl(input: string): Promise<SpotifyRef> {
     let url = (input ?? '').trim();
     // Short share links (spotify.link / spotify.app.link) redirect to open.spotify.com
@@ -80,7 +112,7 @@ export class SpotifyService {
       ) ?? url.match(/^spotify:(track|album|playlist|artist):([A-Za-z0-9]+)$/i);
     if (!match) {
       throw new Error(
-        `Unsupported Spotify URL: "${input}". Expected a track, album, playlist or artist link.`,
+        `Lien Spotify non reconnu : « ${input} ». Colle le lien d'un album, d'une playlist, d'un titre ou d'un artiste.`,
       );
     }
     return { type: match[1].toLowerCase() as SpotifyType, id: match[2] };
@@ -179,6 +211,8 @@ export class SpotifyService {
       name: track.name,
       artist: this.joinArtists(track.artists),
       album: album?.name,
+      albumArtist: this.joinArtists(album?.artists) || undefined,
+      year: this.parseYear(album?.release_date),
       spotifyUrl: track.external_urls?.spotify ?? (track.id ? `https://open.spotify.com/track/${track.id}` : undefined),
       durationMs: track.duration_ms,
       coverUrl: this.biggestImage(album?.images),
@@ -262,6 +296,7 @@ export class SpotifyService {
       name: t.name,
       artist: t.artist,
       album: ref.type === 'album' ? preview?.title : undefined,
+      albumArtist: ref.type === 'album' ? preview?.artist : undefined,
       spotifyUrl: t.uri ? `https://open.spotify.com/track/${String(t.uri).split(':').pop()}` : undefined,
       durationMs: t.duration,
       coverUrl: isAlbumLike ? preview?.image : undefined,
@@ -276,6 +311,18 @@ export class SpotifyService {
 
   private joinArtists(artists: { name: string }[] = []): string {
     return artists.map((a) => a.name).filter(Boolean).join(', ');
+  }
+
+  /** "2005-01-01", "2005-01" or "2005" -> 2005 */
+  private parseYear(date?: string): number | undefined {
+    const year = Number(String(date ?? '').slice(0, 4));
+    return year > 1000 ? year : undefined;
+  }
+
+  /** Spotify serves each cover in 64, 300 and 640 px: ask for the 640 px one */
+  private biggestCoverVariant(url?: string): string | undefined {
+    const id = url?.match(/\/image\/ab67616d0000(?:1e02|4851|b273)([0-9a-f]+)$/)?.[1];
+    return id ? `https://i.scdn.co/image/ab67616d0000b273${id}` : url;
   }
 
   private biggestImage(images: { url: string; width?: number }[] = []): string | undefined {
