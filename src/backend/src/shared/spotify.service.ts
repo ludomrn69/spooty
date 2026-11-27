@@ -1,10 +1,12 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { EnvironmentEnum } from '../environmentEnum';
+import type { SpotifyUrlInfoModule } from 'spotify-url-info';
 
 // Fallback without credentials: parses public Spotify embed pages.
-const spotifyUrlInfo = require('spotify-url-info')(
-  (input: string, init?: RequestInit) => fetch(input, init),
+// CommonJS package whose typings wrongly declare the default export as a type only
+const spotifyUrlInfo = (require('spotify-url-info') as SpotifyUrlInfoModule)(
+  (input, init) => fetch(input, init),
 );
 
 const API = 'https://api.spotify.com/v1';
@@ -91,7 +93,7 @@ export class SpotifyService {
       }
     }
     // The embed page has the cover and the release date, but not the album name
-    const data = await spotifyUrlInfo.getData(
+    const data: any = await spotifyUrlInfo.getData(
       `https://open.spotify.com/track/${ref.id}`,
     );
     const images = data?.visualIdentity?.image ?? data?.coverArt?.sources ?? [];

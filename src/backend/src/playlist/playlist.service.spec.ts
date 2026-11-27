@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { tmpdir } from 'os';
 import { PlaylistService } from './playlist.service';
 import { PlaylistEntity } from './playlist.entity';
@@ -5,26 +6,26 @@ import { UtilsService } from '../shared/utils.service';
 
 describe('PlaylistService', () => {
   let service: PlaylistService;
-  let repository: { [k: string]: jest.Mock };
-  let trackService: { [k: string]: jest.Mock };
-  let spotifyService: { getCollection: jest.Mock };
+  let repository: { [k: string]: Mock };
+  let trackService: { [k: string]: Mock };
+  let spotifyService: { getCollection: Mock };
   let utilsService: UtilsService;
 
   beforeEach(() => {
     repository = {
-      save: jest.fn().mockImplementation(async (p) => ({ id: 1, ...p })),
-      update: jest.fn(),
-      findOneBy: jest.fn().mockResolvedValue({}),
-      find: jest.fn(),
+      save: vi.fn().mockImplementation(async (p) => ({ id: 1, ...p })),
+      update: vi.fn(),
+      findOneBy: vi.fn().mockResolvedValue({}),
+      find: vi.fn(),
     };
     trackService = {
-      create: jest.fn(),
-      getAllByPlaylist: jest.fn().mockResolvedValue([]),
+      create: vi.fn(),
+      getAllByPlaylist: vi.fn().mockResolvedValue([]),
     };
-    spotifyService = { getCollection: jest.fn() };
+    spotifyService = { getCollection: vi.fn() };
     utilsService = new UtilsService({ get: () => '' } as any);
     // Folder creation is not under test: point it to a throwaway path
-    jest.spyOn(utilsService, 'getPlaylistFolderPath').mockReturnValue(tmpdir());
+    vi.spyOn(utilsService, 'getPlaylistFolderPath').mockReturnValue(tmpdir());
     service = new PlaylistService(
       repository as any,
       trackService as any,
@@ -32,7 +33,7 @@ describe('PlaylistService', () => {
       spotifyService as any,
       {} as any,
     );
-    service.io = { emit: jest.fn() } as any;
+    service.io = { emit: vi.fn() } as any;
   });
 
   it('marks a playlist without any track as failed', async () => {

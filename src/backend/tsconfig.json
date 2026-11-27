@@ -10,7 +10,7 @@
     "outDir": "../../dist/backend",
     "types": [
       "node",
-      "jest"
+      "vitest/globals"
     ],
     "incremental": true,
     "skipLibCheck": true,

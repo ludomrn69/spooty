@@ -5,13 +5,13 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
-  { ignores: ['eslint.config.mjs'] },
+  { ignores: ['eslint.config.mjs', 'vitest.config.ts', 'test/vitest-e2e.config.ts'] },
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   eslintPluginPrettierRecommended,
   {
     languageOptions: {
-      globals: { ...globals.node, ...globals.jest },
+      globals: { ...globals.node, ...globals.jest, vi: 'readonly' },
       sourceType: 'commonjs',
       parserOptions: {
         projectService: true,

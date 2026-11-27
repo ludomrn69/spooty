@@ -1,3 +1,4 @@
+import type { Mock } from 'vitest';
 import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -6,14 +7,14 @@ import { TrackEntity, TrackStatusEnum } from './track.entity';
 
 describe('TrackService', () => {
   let service: TrackService;
-  let repository: { [k: string]: jest.Mock };
-  let searchQueue: { add: jest.Mock };
-  let downloadQueue: { add: jest.Mock };
+  let repository: { [k: string]: Mock };
+  let searchQueue: { add: Mock };
+  let downloadQueue: { add: Mock };
   let youtubeService: {
-    findOnYoutubeOne: jest.Mock;
-    downloadAndFormat: jest.Mock;
+    findOnYoutubeOne: Mock;
+    downloadAndFormat: Mock;
   };
-  let spotifyService: { getTrackDetails: jest.Mock };
+  let spotifyService: { getTrackDetails: Mock };
   let folder: string;
   let calls: string[];
 
@@ -23,15 +24,15 @@ describe('TrackService', () => {
     calls = [];
     folder = mkdtempSync(join(tmpdir(), 'spooty-test-'));
     repository = {
-      findOne: jest.fn(),
-      find: jest.fn().mockResolvedValue([]),
-      update: jest.fn().mockImplementation(async () => calls.push('update')),
+      findOne: vi.fn(),
+      find: vi.fn().mockResolvedValue([]),
+      update: vi.fn().mockImplementation(async () => calls.push('update')),
     };
     youtubeService = {
-      findOnYoutubeOne: jest.fn().mockResolvedValue('https://youtu.be/x'),
-      downloadAndFormat: jest.fn(),
+      findOnYoutubeOne: vi.fn().mockResolvedValue('https://youtu.be/x'),
+      downloadAndFormat: vi.fn(),
     };
-    spotifyService = { getTrackDetails: jest.fn().mockResolvedValue({}) };
+    spotifyService = { getTrackDetails: vi.fn().mockResolvedValue({}) };
     service = new TrackService(
       repository as any,
       { get: (key: string) => (key === 'FORMAT' ? 'mp3' : undefined) } as any,
@@ -43,14 +44,14 @@ describe('TrackService', () => {
       spotifyService as any,
     );
     searchQueue = {
-      add: jest.fn().mockImplementation(() => calls.push('search')),
+      add: vi.fn().mockImplementation(() => calls.push('search')),
     };
     downloadQueue = {
-      add: jest.fn().mockImplementation(() => calls.push('download')),
+      add: vi.fn().mockImplementation(() => calls.push('download')),
     };
     (service as any).searchQueue = searchQueue;
     (service as any).downloadQueue = downloadQueue;
-    service.io = { emit: jest.fn() } as any;
+    service.io = { emit: vi.fn() } as any;
   });
 
   afterEach(() => rmSync(folder, { recursive: true, force: true }));
@@ -228,7 +229,7 @@ describe('TrackService', () => {
       service.onApplicationBootstrap();
       await new Promise((r) => setImmediate(r));
 
-      const keys = (queue: { add: jest.Mock }) =>
+      const keys = (queue: { add: Mock }) =>
         queue.add.mock.calls.map((c) => c[0]);
       expect(keys(searchQueue)).toEqual(['id-1', 'id-2', 'id-5']);
       expect(keys(downloadQueue)).toEqual(['id-3', 'id-4']);

@@ -1,22 +1,17 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
 import request from 'supertest';
-import { mkdtempSync, rmSync } from 'fs';
-import { tmpdir } from 'os';
-import { join } from 'path';
+import { rmSync } from 'fs';
+import { AppModule } from '../src/app.module';
 
-// Never touch the real database nor the real downloads: set before the app is loaded
-const workDir = mkdtempSync(join(tmpdir(), 'spooty-e2e-'));
-process.env.DB_PATH = join(workDir, 'db.sqlite');
-process.env.DOWNLOADS_PATH = join(workDir, 'downloads');
-process.env.FE_PATH = workDir;
-
-const { AppModule } = require('./../src/app.module');
-
+// The database and downloads live in a temporary folder (see vitest-e2e.config.ts)
 describe('Spooty (e2e)', () => {
   let app: INestApplication;
 
   beforeAll(async () => {
+    if (!process.env.SPOOTY_E2E_DIR) {
+      throw new Error('Run with: npm run test:e2e (uses a temporary database)');
+    }
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     }).compile();
@@ -27,8 +22,8 @@ describe('Spooty (e2e)', () => {
   });
 
   afterAll(async () => {
-    await app.close();
-    rmSync(workDir, { recursive: true, force: true });
+    await app?.close();
+    rmSync(process.env.SPOOTY_E2E_DIR, { recursive: true, force: true });
   });
 
   it('answers on /api', () => {
@@ -59,7 +54,7 @@ describe('Spooty (e2e)', () => {
       .expect(400);
   });
 
-  it('refuses to copy to a folder that is not a USB key', () => {
+  it('refuses to eject something that is not a USB key', () => {
     return request(app.getHttpServer())
       .post('/api/usb/eject')
       .send({ volume: '/' })
