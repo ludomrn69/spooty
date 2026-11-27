@@ -70,8 +70,12 @@ export class PlaylistService {
       ...playlist2Save,
       createdAt: Date.now(),
     });
-    for (const track of collection?.tracks ?? []) {
-      await this.trackService.create(this.toTrackEntity(track), savedPlaylist);
+    const tracks = collection?.tracks ?? [];
+    for (const [index, track] of tracks.entries()) {
+      await this.trackService.create(
+        this.toTrackEntity(track, index + 1, tracks.length),
+        savedPlaylist,
+      );
     }
   }
 
@@ -128,7 +132,7 @@ export class PlaylistService {
         t.spotifyUrl && known.add(t.spotifyUrl);
         known.add(this.trackKey(t));
       });
-      for (const track of tracks) {
+      for (const [index, track] of tracks.entries()) {
         if (
           (track.spotifyUrl && known.has(track.spotifyUrl)) ||
           known.has(this.trackKey(track))
@@ -136,12 +140,15 @@ export class PlaylistService {
           continue;
         }
         this.logger.log(`New track in "${playlist.name}": ${track.artist} - ${track.name}`);
-        await this.trackService.create(this.toTrackEntity(track), playlist);
+        await this.trackService.create(
+          this.toTrackEntity(track, index + 1, tracks.length),
+          playlist,
+        );
       }
     }
   }
 
-  private toTrackEntity(track: SpotifyTrack): TrackEntity {
+  private toTrackEntity(track: SpotifyTrack, position: number, total: number): TrackEntity {
     return {
       artist: track.artist,
       name: track.name,
@@ -149,6 +156,8 @@ export class PlaylistService {
       spotifyUrl: track.spotifyUrl,
       durationMs: track.durationMs,
       coverUrl: track.coverUrl,
+      trackNumber: position,
+      fileName: this.utilsService.buildTrackFileName(track, position, total),
     };
   }
 

@@ -132,6 +132,7 @@ export class YoutubeService implements OnModuleInit {
         '-metadata', `title=${track.name}`,
         '-metadata', `artist=${track.artist}`,
         ...(track.album ? ['-metadata', `album=${track.album}`] : []),
+        ...(track.trackNumber ? ['-metadata', `track=${track.trackNumber}`] : []),
       ];
       if (cover) {
         command.input(cover);

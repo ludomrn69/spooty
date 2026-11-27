@@ -187,8 +187,12 @@ export class TrackService implements OnApplicationBootstrap {
   }
 
   getTrackFileName(track: TrackEntity): string {
-    const fileName = `${track.artist} - ${track.name}`;
-    return `${this.utilsService.stripFileIllegalChars(fileName)}.${this.configService.get<string>(EnvironmentEnum.FORMAT)}`;
+    // Tracks created before the numbering have no stored file name
+    const baseName =
+      track.fileName ??
+      this.utilsService.stripFileIllegalChars(`${track.artist} - ${track.name}`);
+    const format = this.configService.get<string>(EnvironmentEnum.FORMAT) || 'mp3';
+    return `${baseName}.${format}`;
   }
 
   getFolderName(track: TrackEntity, playlist: PlaylistEntity): string {

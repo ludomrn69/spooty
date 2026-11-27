@@ -33,6 +33,14 @@ export class TrackEntity {
   @Column({ nullable: true })
   durationMs?: number;
 
+  /** Position in the Spotify album/playlist (1-based), written in the file name and tags */
+  @Column({ nullable: true })
+  trackNumber?: number;
+
+  /** File name without extension, fixed at creation so the file can always be found again */
+  @Column({ nullable: true })
+  fileName?: string;
+
   @Column({ nullable: true })
   youtubeUrl?: string;
 

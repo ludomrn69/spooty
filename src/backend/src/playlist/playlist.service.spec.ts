@@ -1,12 +1,14 @@
+import { tmpdir } from 'os';
 import { PlaylistService } from './playlist.service';
 import { PlaylistEntity } from './playlist.entity';
+import { UtilsService } from '../shared/utils.service';
 
 describe('PlaylistService', () => {
   let service: PlaylistService;
   let repository: { [k: string]: jest.Mock };
   let trackService: { [k: string]: jest.Mock };
   let spotifyService: { getCollection: jest.Mock };
-  let utilsService: { getPlaylistFolderPath: jest.Mock };
+  let utilsService: UtilsService;
 
   beforeEach(() => {
     repository = {
@@ -20,8 +22,9 @@ describe('PlaylistService', () => {
       getAllByPlaylist: jest.fn().mockResolvedValue([]),
     };
     spotifyService = { getCollection: jest.fn() };
+    utilsService = new UtilsService({ get: () => '' } as any);
     // Folder creation is not under test: point it to a throwaway path
-    utilsService = { getPlaylistFolderPath: jest.fn().mockReturnValue(require('os').tmpdir()) };
+    jest.spyOn(utilsService, 'getPlaylistFolderPath').mockReturnValue(tmpdir());
     service = new PlaylistService(
       repository as any,
       trackService as any,
@@ -80,6 +83,27 @@ describe('PlaylistService', () => {
 
     expect(repository.update).not.toHaveBeenCalled();
     expect(trackService.create).toHaveBeenCalledTimes(1);
-    expect(trackService.create.mock.calls[0][0].name).toBe('New');
+    // Numbered after its position in the Spotify playlist
+    expect(trackService.create.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ name: 'New', trackNumber: 2, fileName: '02 - A - New' }),
+    );
+  });
+
+  it('numbers the tracks in the Spotify order', async () => {
+    spotifyService.getCollection.mockResolvedValue({
+      name: 'Album',
+      type: 'album',
+      tracks: [
+        { name: 'Intro', artist: 'A' },
+        { name: 'Outro: the end?', artist: 'A' },
+      ],
+    });
+
+    await service.create({ spotifyUrl: 'https://open.spotify.com/album/x' } as PlaylistEntity);
+
+    expect(trackService.create.mock.calls.map((c) => [c[0].trackNumber, c[0].fileName])).toEqual([
+      [1, '01 - A - Intro'],
+      [2, '02 - A - Outro- the end-'],
+    ]);
   });
 });

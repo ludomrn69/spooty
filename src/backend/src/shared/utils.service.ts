@@ -16,6 +16,20 @@ export class UtilsService {
     );
   }
 
+  /**
+   * "07 - Artist - Title": the number keeps the Spotify order on players that sort by
+   * name (car radios…). Padded to the size of the list so "100" sorts after "099".
+   */
+  buildTrackFileName(
+    track: { artist: string; name: string },
+    position: number,
+    total: number,
+  ): string {
+    const width = Math.max(2, String(total).length);
+    const number = String(position).padStart(width, '0');
+    return this.stripFileIllegalChars(`${number} - ${track.artist} - ${track.name}`);
+  }
+
   stripFileIllegalChars(text: string): string {
     const cleaned = String(text ?? '')
       // eslint-disable-next-line no-control-regex

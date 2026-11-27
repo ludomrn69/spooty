@@ -58,6 +58,17 @@ describe('TrackService', () => {
     });
   });
 
+  describe('file name', () => {
+    it('uses the numbered name fixed at creation', () => {
+      expect(service.getTrackFileName({ artist: 'A', name: 'T', fileName: '03 - A - T' })).toBe('03 - A - T.mp3');
+    });
+
+    it('keeps the old name for tracks created before the numbering', () => {
+      (service as any).utilsService = { stripFileIllegalChars: (t: string) => t };
+      expect(service.getTrackFileName({ artist: 'A', name: 'T' })).toBe('A - T.mp3');
+    });
+  });
+
   describe('resume on startup', () => {
     it('re-queues unfinished tracks in the right queue', async () => {
       repository.find.mockResolvedValue([
