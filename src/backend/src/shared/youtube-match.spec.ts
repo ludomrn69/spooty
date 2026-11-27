@@ -1,6 +1,8 @@
 import {
+  isSameSong,
   normalize,
   pickBestCandidate,
+  titleMatches,
   YoutubeCandidate,
 } from './youtube-match';
 
@@ -20,6 +22,46 @@ const video = (
 describe('youtube-match', () => {
   it('normalizes accents, case and punctuation', () => {
     expect(normalize('Numéros (Clip Officiel)!')).toBe('numeros clip officiel');
+  });
+
+  it('recognizes the same song by its artist and duration', () => {
+    const chanel = {
+      artist: 'MadeInParis',
+      name: 'Chanel',
+      durationMs: 193826,
+    };
+    // Main artist, with the guests and the channel of the label
+    expect(
+      isSameSong(
+        { duration: 194, artists: ['MadeInParis', 'TMI', 'Finvy', 'Label'] },
+        chanel,
+      ),
+    ).toBe(true);
+    // One of the Spotify artists is enough, "- Topic" channels included
+    expect(
+      isSameSong(
+        { duration: 167, artists: ['PLK - Topic'] },
+        { artist: 'PLK, Theodora', name: 'Sex Model', durationMs: 166933 },
+      ),
+    ).toBe(true);
+    // Another artist, or another length
+    expect(
+      isSameSong({ duration: 194, artists: ['Frank Ocean'] }, chanel),
+    ).toBe(false);
+    expect(
+      isSameSong({ duration: 183, artists: ['MadeInParis'] }, chanel),
+    ).toBe(false);
+    // Nothing known: nothing to hold against it
+    expect(isSameSong({ artists: [] }, { artist: 'A', name: 'T' })).toBe(true);
+  });
+
+  it('matches a title on whole words, without the Spotify extras', () => {
+    expect(titleMatches('Sex Model', 'Sex Model')).toBe(true);
+    expect(titleMatches('Façon d’penser', "Façon d'penser")).toBe(true);
+    expect(titleMatches('Song', 'Song (feat. X) - Remastered 2011')).toBe(true);
+    expect(titleMatches('melodrama', 'Sex Model')).toBe(false);
+    expect(titleMatches('Tu dors encore', 'Tu dors ?')).toBe(true);
+    expect(titleMatches('Toison', 'Toi')).toBe(false);
   });
 
   it('prefers the official upload with the right duration (real search)', () => {

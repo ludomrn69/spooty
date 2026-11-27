@@ -65,6 +65,41 @@ function coreName(name: string): string {
   );
 }
 
+/** True when `title` contains the Spotify name, without its "(feat. X)" or "- Remastered" */
+export function titleMatches(title: string, spotifyName: string): boolean {
+  return containsWords(normalize(title), coreName(spotifyName));
+}
+
+export interface VideoDetails {
+  duration?: number;
+  /** Artists, artist and channel of the video, as YouTube gives them */
+  artists: string[];
+}
+
+/** Largest gap between the durations of the same recording on Spotify and YouTube Music */
+const SAME_SONG_MAX_GAP_S = 10;
+
+/** True when a YouTube Music song is the Spotify track: same artist, same duration */
+export function isSameSong(
+  details: VideoDetails,
+  wanted: WantedTrack,
+): boolean {
+  const spotifyArtists = wanted.artist
+    .split(',')
+    .map(normalize)
+    .filter(Boolean);
+  const videoArtists = details.artists.map(normalize).filter(Boolean);
+  const sameArtist =
+    !videoArtists.length ||
+    spotifyArtists.some((a) => videoArtists.some((v) => containsWords(v, a)));
+  const sameDuration =
+    !wanted.durationMs ||
+    details.duration === undefined ||
+    Math.abs(details.duration - wanted.durationMs / 1000) <=
+      SAME_SONG_MAX_GAP_S;
+  return sameArtist && sameDuration;
+}
+
 /**
  * Scores a YouTube search result: the closer to the Spotify track, the higher.
  * The duration weighs the most, then an official channel, the title and the version.

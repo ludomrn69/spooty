@@ -7,10 +7,23 @@ import { tmpdir } from 'os';
 import { dirname, join } from 'path';
 import { EnvironmentEnum } from '../environmentEnum';
 import { TrackEntity } from '../track/track.entity';
-import { pickBestCandidate, YoutubeCandidate } from './youtube-match';
+import {
+  isSameSong,
+  pickBestCandidate,
+  titleMatches,
+  VideoDetails,
+  YoutubeCandidate,
+} from './youtube-match';
 
 const execFileAsync = promisify(execFile);
 const SEARCH_RESULTS = 8;
+/** YouTube Music songs named like the track whose artist and duration are checked */
+const MUSIC_CANDIDATES = 3;
+/**
+ * yt-dlp errors an account solves: "Sign in to confirm your age", "Sign in to confirm
+ * you're not a bot"… yt-dlp then advises "--cookies-from-browser or --cookies"
+ */
+const NEEDS_ACCOUNT = /sign in to confirm|--cookies/i;
 const SEARCH_TIMEOUT_MS = 2 * 60_000;
 const DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
 
@@ -45,33 +58,103 @@ export class YoutubeService implements OnModuleInit {
     durationMs?: number,
   ): Promise<string> {
     const query = `${artist} - ${name}`;
-    this.logger.debug(`Searching "${query}" on YT`);
+    // 1. YouTube Music has the audio of the album itself, without a clip's intro or a
+    // fan's cut
+    try {
+      const official = await this.findOnYoutubeMusic(artist, name, durationMs);
+      if (official) {
+        this.logger.debug(`Found "${query}" on YouTube Music (${official})`);
+        return official;
+      }
+    } catch (err) {
+      this.logger.warn(`YouTube Music search failed for "${query}": ${err}`);
+    }
+    // 2. Otherwise the best YouTube video. YouTube sometimes answers a search with ads
+    // only (seen in November 2026 with "PNL - Naha"): "audio" brings the songs back
+    for (const search of [query, `${query} audio`]) {
+      const best = pickBestCandidate(
+        await this.search(`ytsearch${SEARCH_RESULTS}:${search}`),
+        { artist, name, durationMs },
+      );
+      if (best) {
+        this.logger.debug(`Found "${query}" -> ${best.title} (${best.url})`);
+        return best.url;
+      }
+    }
+    throw new Error(`Aucun résultat YouTube pour « ${query} »`);
+  }
+
+  /** The song on YouTube Music, if its artist and duration match Spotify's */
+  private async findOnYoutubeMusic(
+    artist: string,
+    name: string,
+    durationMs?: number,
+  ): Promise<string | undefined> {
+    const query = encodeURIComponent(`${artist} ${name}`);
+    const songs = await this.search(
+      `https://music.youtube.com/search?q=${query}#songs`,
+    );
+    // Its search gives the titles only: namesakes (the original of a cover, a song of
+    // another artist) are told apart with the details of each video
+    const namesakes = songs
+      .filter((song) => titleMatches(song.title, name))
+      .slice(0, MUSIC_CANDIDATES);
+    for (const song of namesakes) {
+      let details: VideoDetails;
+      try {
+        details = await this.videoDetails(song.url);
+      } catch (err) {
+        // Age restricted without cookies, removed…: the next namesake may do
+        this.logger.warn(`Unable to read ${song.url}: ${err}`);
+        continue;
+      }
+      if (isSameSong(details, { artist, name, durationMs })) {
+        return song.url;
+      }
+    }
+    return undefined;
+  }
+
+  private async videoDetails(url: string): Promise<VideoDetails> {
+    const { stdout } = await this.runYtDlp([
+      '--print',
+      '%(.{duration,artists,artist,channel})j',
+      '--',
+      url,
+    ]);
+    const info = JSON.parse(stdout.trim().split('\n').pop() || '{}');
+    return {
+      duration: info.duration ?? undefined,
+      artists: [...(info.artists ?? []), info.artist, info.channel].filter(
+        (a): a is string => typeof a === 'string' && !!a,
+      ),
+    };
+  }
+
+  /** `target`: a "ytsearchN:" query or a search page URL */
+  private async search(target: string): Promise<YoutubeCandidate[]> {
+    this.logger.debug(`Searching "${target}" on YT`);
     const { stdout } = await this.runYtDlp([
       '--flat-playlist',
+      '--playlist-end',
+      String(SEARCH_RESULTS),
       '--dump-json',
       '--',
-      `ytsearch${SEARCH_RESULTS}:${query}`,
+      target,
     ]);
-    const results: YoutubeCandidate[] = stdout
+    return stdout
       .split('\n')
       .filter((line) => line.trim().startsWith('{'))
       .map((line) => JSON.parse(line))
       .filter((e) => e.id && e.live_status !== 'is_live')
       .map((e) => ({
-        url: e.url?.startsWith('http')
-          ? e.url
-          : `https://www.youtube.com/watch?v=${e.id}`,
+        // Same URL for YouTube and YouTube Music results
+        url: `https://www.youtube.com/watch?v=${e.id}`,
         title: e.title,
         duration: e.duration ?? undefined,
         channel: e.channel ?? e.uploader ?? undefined,
         viewCount: e.view_count ?? undefined,
       }));
-    const best = pickBestCandidate(results, { artist, name, durationMs });
-    if (!best) {
-      throw new Error(`Aucun résultat YouTube pour « ${query} »`);
-    }
-    this.logger.debug(`Found "${query}" -> ${best.title} (${best.url})`);
-    return best.url;
   }
 
   /** Downloads the audio of a YouTube video, converts it and tags it into `filePath`. */
@@ -142,6 +225,27 @@ export class YoutubeService implements OnModuleInit {
     format: string,
     cover?: string,
   ): Promise<void> {
+    const args = this.conversionArgs(source, target, track, format, cover);
+    try {
+      await execFileAsync('ffmpeg', args, {
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: DOWNLOAD_TIMEOUT_MS,
+      });
+    } catch (err: any) {
+      throw new Error(
+        `ffmpeg failed: ${this.lastLines(err.stderr || err.message)}`,
+      );
+    }
+  }
+
+  /** ffmpeg arguments converting `source` into `target`, tagged */
+  conversionArgs(
+    source: string,
+    target: string,
+    track: TrackEntity,
+    format: string,
+    cover?: string,
+  ): string[] {
     const bitrate = this.configService
       .get<string>(EnvironmentEnum.AUDIO_BITRATE)
       ?.trim();
@@ -154,6 +258,9 @@ export class YoutubeService implements OnModuleInit {
       // ID3v2.4 (ffmpeg's default) is unreadable by many car radios: write v2.3,
       // plus an ID3v1 tag for the oldest ones
       args.push('-id3v2_version', '3', '-write_id3v1', '1');
+      // YouTube's audio is 48 kHz (Opus always is). 44.1 kHz, the rate of CDs and of
+      // most masters, is the one every car radio reads
+      args.push('-ar', '44100');
     }
     if (cover) {
       args.push(
@@ -173,16 +280,7 @@ export class YoutubeService implements OnModuleInit {
     }
     if (bitrate) args.push('-b:a', bitrate);
     args.push('-f', format, target);
-    try {
-      await execFileAsync('ffmpeg', args, {
-        maxBuffer: 10 * 1024 * 1024,
-        timeout: DOWNLOAD_TIMEOUT_MS,
-      });
-    } catch (err: any) {
-      throw new Error(
-        `ffmpeg failed: ${this.lastLines(err.stderr || err.message)}`,
-      );
-    }
+    return args;
   }
 
   /** ffmpeg options writing the tags: title, artist, album, album artist, year, "3/14" */
@@ -208,14 +306,37 @@ export class YoutubeService implements OnModuleInit {
       .flatMap(([key, value]) => ['-metadata', `${key}=${value}`]);
   }
 
+  /**
+   * Runs yt-dlp without the YouTube account first: an account used for every search and
+   * download risks a ban (see the yt-dlp wiki). Its cookies are only sent when YouTube
+   * asks for them: age restricted video, "confirm you're not a bot".
+   */
   private async runYtDlp(
     args: string[],
     timeout = SEARCH_TIMEOUT_MS,
   ): Promise<{ stdout: string; stderr: string }> {
     try {
+      return await this.execYtDlp(args, timeout, false);
+    } catch (err) {
+      if (!this.hasCookies() || !NEEDS_ACCOUNT.test(String(err))) {
+        throw err;
+      }
+      this.logger.log(
+        `YouTube asks for an account: retrying with the cookies (${args.at(-1)})`,
+      );
+      return this.execYtDlp(args, timeout, true);
+    }
+  }
+
+  private async execYtDlp(
+    args: string[],
+    timeout: number,
+    withCookies: boolean,
+  ): Promise<{ stdout: string; stderr: string }> {
+    try {
       return await execFileAsync(
         this.ytDlpPath(),
-        [...this.baseArgs(), ...args],
+        [...this.baseArgs(withCookies), ...args],
         {
           maxBuffer: 20 * 1024 * 1024,
           timeout,
@@ -228,7 +349,14 @@ export class YoutubeService implements OnModuleInit {
     }
   }
 
-  private baseArgs(): string[] {
+  private hasCookies(): boolean {
+    return [
+      EnvironmentEnum.YT_COOKIES_FILE,
+      EnvironmentEnum.YT_COOKIES_FROM_BROWSER,
+    ].some((key) => !!this.configService.get<string>(key)?.trim());
+  }
+
+  private baseArgs(withCookies: boolean): string[] {
     const get = (key: EnvironmentEnum) =>
       this.configService.get<string>(key)?.trim();
     const args = ['--no-warnings', '--no-progress'];
@@ -245,10 +373,12 @@ export class YoutubeService implements OnModuleInit {
       .split(',')
       .filter(Boolean)
       .forEach((c) => args.push('--remote-components', c.trim()));
-    const cookiesFile = get(EnvironmentEnum.YT_COOKIES_FILE);
-    if (cookiesFile) args.push('--cookies', cookiesFile);
-    const cookiesBrowser = get(EnvironmentEnum.YT_COOKIES_FROM_BROWSER);
-    if (cookiesBrowser) args.push('--cookies-from-browser', cookiesBrowser);
+    if (withCookies) {
+      const cookiesFile = get(EnvironmentEnum.YT_COOKIES_FILE);
+      if (cookiesFile) args.push('--cookies', cookiesFile);
+      const cookiesBrowser = get(EnvironmentEnum.YT_COOKIES_FROM_BROWSER);
+      if (cookiesBrowser) args.push('--cookies-from-browser', cookiesBrowser);
+    }
     return args;
   }
 
