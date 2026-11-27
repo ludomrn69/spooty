@@ -20,14 +20,16 @@ French-speaking Mac users: see [LISEZ-MOI-MAC.md](LISEZ-MOI-MAC.md).
 
 ## Features
 
-- **Spotify links**: tracks, albums, playlists and artists (latest releases).
+- **Spotify links**: tracks, albums, playlists and artists (latest releases with Spotify
+  credentials, the 10 most popular tracks without).
   `open.spotify.com` (including `intl-xx`), `spotify:` and `spotify.link` URLs are all
   accepted.
 - **File names**: numbered in Spotify order, as `01 - Artist - Title.mp3`.
 - **Tags**: title, artist, album, album artist, year, track `n/total` and cover art. They
   are written as ID3v2.3 plus ID3v1, which car radios can read.
 - **Playlists**: the album, cover and year are fetched for every track, because Spotify's
-  API no longer lists playlist items without a user login.
+  API no longer lists playlist items without a user login. Spotify's public page only lists
+  the first 100 tracks of a playlist: Spooty shows a warning when one may be cut.
 - **YouTube matching**: each result is scored on duration, official/Topic channel and
   title, and live, cover and remix versions are rejected.
 - **Downloads**:
@@ -38,7 +40,8 @@ French-speaking Mac users: see [LISEZ-MOI-MAC.md](LISEZ-MOI-MAC.md).
   - copy an album to a USB key from the UI;
   - files are written in album order and macOS `._` files are removed;
   - the key can be ejected from the UI.
-- **Subscriptions**: subscribe to a playlist to download its new tracks every hour.
+- **Subscriptions**: subscribe to a playlist to download its new tracks every hour. They
+  are numbered after the files already there, so a number is never used twice.
 - **Interface**: in French.
 
 ## 🚀 Installation
@@ -74,10 +77,19 @@ There is no published image: build it yourself.
 
 ```shell
 docker build -t spooty .
-docker run -d -p 3000:3000 -v /path/to/downloads:/spooty/backend/downloads spooty
+docker run -d -p 3000:3000 \
+  -v /path/to/downloads:/spooty/backend/downloads \
+  -v /path/to/config:/spooty/backend/config \
+  spooty
 ```
 
-Spooty has no authentication. Do not expose it on an untrusted network.
+`config` holds the database (playlists, subscriptions): without this volume, recreating the
+container forgets them. To reach Spooty by a name rather than an IP address, add
+`-e ALLOWED_HOSTS=that.name`.
+
+Spooty has no authentication. Do not expose it on an untrusted network. It only obeys its
+own page: requests made by other websites through your browser (hidden forms, DNS
+rebinding) are refused.
 
 ## Environment variables
 
@@ -92,10 +104,11 @@ Configure Spooty in `src/backend/.env`, or with environment variables.
 | AUDIO_BITRATE | `192k` | Output audio bitrate (empty = ffmpeg default) |
 | PORT | `3000` | Port of the Spooty server |
 | HOST | `127.0.0.1` | Listening address. `127.0.0.1` = this computer only, `0.0.0.0` = whole network (the Docker image uses `0.0.0.0`) |
+| ALLOWED_HOSTS | | Extra names Spooty may be reached by, comma separated (`localhost`, IP addresses and this computer's name are always accepted) |
 | DOWNLOAD_CONCURRENCY | `3` | Number of tracks downloaded at the same time |
 | SPOTIFY_CLIENT_ID / SPOTIFY_CLIENT_SECRET | | Spotify app credentials (optional, recommended). Without them, public embed pages are parsed instead |
 | SPOTIFY_MARKET | `FR` | Market used for Spotify API calls |
-| SPOTIFY_ARTIST_MAX_RELEASES | `10` | Number of latest releases fetched for an artist URL |
+| SPOTIFY_ARTIST_MAX_RELEASES | `10` | Number of latest releases fetched for an artist URL (with credentials) |
 | YT_DLP_PATH | `yt-dlp` | yt-dlp binary |
 | YT_DLP_JS_RUNTIMES | `node:<current node>` | JavaScript runtime(s) given to yt-dlp (`--js-runtimes`) |
 | YT_DLP_REMOTE_COMPONENTS | `ejs:github` | `--remote-components` passed to yt-dlp (empty to disable) |
@@ -111,6 +124,9 @@ Configure Spooty in `src/backend/.env`, or with environment variables.
 | `npm run test:e2e -w backend` | Boots the whole app on a temporary database |
 | `npm test -w frontend` | Frontend tests (Vitest) |
 | `npm run lint -w backend` | ESLint + Prettier |
+
+GitHub Actions runs the lint, all the tests and the build on every push
+([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 Stack: NestJS 12 (CommonJS build, Node 22.12+ `require(esm)`), Angular 22, TypeScript 6,
 TypeORM 1 + better-sqlite3, yt-dlp + ffmpeg. There is no external queue: jobs run in

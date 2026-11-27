@@ -3,15 +3,17 @@ import { ConfigService } from '@nestjs/config';
 import { EnvironmentEnum } from '../environmentEnum';
 import type { SpotifyUrlInfoModule } from 'spotify-url-info';
 
-// Fallback without credentials: parses public Spotify embed pages.
+// Fallback without credentials: parses public Spotify embed pages (exported for the tests).
 // CommonJS package whose typings wrongly declare the default export as a type only
-const spotifyUrlInfo = (require('spotify-url-info') as SpotifyUrlInfoModule)(
-  (input, init) => fetch(input, init),
-);
+export const spotifyEmbed = (
+  require('spotify-url-info') as SpotifyUrlInfoModule
+)((input, init) => fetch(input, init));
 
 const API = 'https://api.spotify.com/v1';
 const TOKEN_URL = 'https://accounts.spotify.com/api/token';
 const MAX_PAGES = 40;
+/** Spotify's public pages list the first 100 tracks only (no total is given) */
+export const EMBED_MAX_TRACKS = 100;
 
 export type SpotifyType = 'track' | 'album' | 'playlist' | 'artist';
 
@@ -35,6 +37,8 @@ export interface SpotifyCollection {
   name: string;
   type: SpotifyType;
   tracks: SpotifyTrack[];
+  /** Read from a public page that stops at EMBED_MAX_TRACKS: tracks may be missing */
+  truncated?: boolean;
 }
 
 class SpotifyApiError extends Error {
@@ -93,7 +97,7 @@ export class SpotifyService {
       }
     }
     // The embed page has the cover and the release date, but not the album name
-    const data: any = await spotifyUrlInfo.getData(
+    const data: any = await spotifyEmbed.getData(
       `https://open.spotify.com/track/${ref.id}`,
     );
     const images = data?.visualIdentity?.image ?? data?.coverArt?.sources ?? [];
@@ -350,9 +354,16 @@ export class SpotifyService {
 
   private async fromEmbed(ref: SpotifyRef): Promise<SpotifyCollection> {
     const url = `https://open.spotify.com/${ref.type}/${ref.id}`;
-    const { preview, tracks } = await spotifyUrlInfo.getDetails(url);
+    const { preview, tracks } = await spotifyEmbed.getDetails(url);
+    const listed = tracks ?? [];
+    const truncated = listed.length >= EMBED_MAX_TRACKS;
+    if (truncated) {
+      this.logger.warn(
+        `The public page of ${ref.type} ${ref.id} only lists its first ${EMBED_MAX_TRACKS} tracks`,
+      );
+    }
     const isAlbumLike = ref.type === 'album' || ref.type === 'track';
-    const mapped: SpotifyTrack[] = (tracks ?? []).map((t: any) => ({
+    const mapped: SpotifyTrack[] = listed.map((t: any) => ({
       name: t.name,
       artist: t.artist,
       album: ref.type === 'album' ? preview?.title : undefined,
@@ -368,7 +379,7 @@ export class SpotifyService {
       name = `${preview.artist} - ${name}`;
     if (ref.type === 'track' && mapped[0])
       name = `${mapped[0].artist} - ${mapped[0].name}`;
-    return { name, type: ref.type, tracks: mapped };
+    return { name, type: ref.type, tracks: mapped, truncated };
   }
 
   // ------------------------------------------------------------------ utils

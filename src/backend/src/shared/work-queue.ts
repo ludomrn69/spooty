@@ -56,8 +56,11 @@ export class WorkQueue<T> {
   }
 
   private drain(): void {
-    while (this.running < this.concurrency && this.waiting.length) {
+    while (this.running < this.concurrency) {
       const job = this.waiting.shift();
+      if (!job) {
+        return;
+      }
       this.running++;
       Promise.resolve()
         .then(() => this.worker(job.data))

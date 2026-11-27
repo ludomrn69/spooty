@@ -31,6 +31,17 @@ describe('PlaylistBoxComponent', () => {
     fixture.detectChanges();
   });
 
+  it('shows the warning of a playlist that may be incomplete', () => {
+    component.playlist = {
+      ...component.playlist,
+      warning: 'Seulement les 100 premiers morceaux',
+    };
+    fixture.detectChanges();
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'Seulement les 100 premiers morceaux',
+    );
+  });
+
   it('should create', () => {
     expect(component).toBeTruthy();
     expect((fixture.nativeElement as HTMLElement).textContent).toContain(

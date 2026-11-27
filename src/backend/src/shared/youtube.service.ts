@@ -66,16 +66,20 @@ export class YoutubeService implements OnModuleInit {
         channel: e.channel ?? e.uploader ?? undefined,
         viewCount: e.view_count ?? undefined,
       }));
-    if (!results.length) {
+    const best = pickBestCandidate(results, { artist, name, durationMs });
+    if (!best) {
       throw new Error(`Aucun résultat YouTube pour « ${query} »`);
     }
-    const best = pickBestCandidate(results, { artist, name, durationMs });
     this.logger.debug(`Found "${query}" -> ${best.title} (${best.url})`);
     return best.url;
   }
 
   /** Downloads the audio of a YouTube video, converts it and tags it into `filePath`. */
   async downloadAndFormat(track: TrackEntity, filePath: string): Promise<void> {
+    if (!track.youtubeUrl) {
+      throw new Error('Aucune vidéo YouTube trouvée pour ce morceau');
+    }
+    const youtubeUrl = track.youtubeUrl;
     this.logger.debug(
       `Downloading ${track.artist} - ${track.name} (${track.youtubeUrl})`,
     );
@@ -98,7 +102,7 @@ export class YoutubeService implements OnModuleInit {
           '--print',
           'after_move:filepath',
           '--',
-          track.youtubeUrl,
+          youtubeUrl,
         ],
         DOWNLOAD_TIMEOUT_MS,
       );

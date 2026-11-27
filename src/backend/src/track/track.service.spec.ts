@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
 import { TrackService } from './track.service';
-import { TrackEntity, TrackStatusEnum } from './track.entity';
+import { SavedTrack, TrackEntity, TrackStatusEnum } from './track.entity';
 
 describe('TrackService', () => {
   let service: TrackService;
@@ -107,7 +107,7 @@ describe('TrackService', () => {
   });
 
   describe('search', () => {
-    const track = (): TrackEntity => ({
+    const track = (): SavedTrack => ({
       id: 7,
       artist: 'A',
       name: 'T',

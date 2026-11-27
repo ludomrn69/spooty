@@ -7,11 +7,11 @@ import { EnvironmentEnum } from '../environmentEnum';
 export class UtilsService {
   constructor(private readonly configService: ConfigService) {}
 
-  getPlaylistFolderPath(name: string): string {
+  getPlaylistFolderPath(name: string | undefined): string {
     return resolve(
       __dirname,
       '..',
-      this.configService.get<string>(EnvironmentEnum.DOWNLOADS_PATH),
+      this.configService.getOrThrow<string>(EnvironmentEnum.DOWNLOADS_PATH),
       this.stripFileIllegalChars(name),
     );
   }
@@ -32,7 +32,7 @@ export class UtilsService {
     );
   }
 
-  stripFileIllegalChars(text: string): string {
+  stripFileIllegalChars(text: string | undefined): string {
     const cleaned = String(text ?? '')
       // eslint-disable-next-line no-control-regex
       .replace(/[/\\?%*:|"<>\x00-\x1f]/g, '-')

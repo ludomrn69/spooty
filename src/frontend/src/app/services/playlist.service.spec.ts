@@ -34,22 +34,16 @@ describe('PlaylistService', () => {
     playlist: Partial<Playlist> = {},
   ): Promise<PlaylistStatusEnum> {
     service.fetch();
-    http
-      .expectOne('/api/playlist')
-      .flush([
-        {
-          id: 1,
-          name: 'P',
-          spotifyUrl: '',
-          active: false,
-          createdAt: 0,
-          ...playlist,
-        },
-      ]);
-    http
-      .expectOne('/api/track/playlist/1')
-      .flush(
-        statuses.map((status, i) => ({
+    // The tracks come with their playlist: no other request (checked by http.verify())
+    http.expectOne('/api/playlist').flush([
+      {
+        id: 1,
+        name: 'P',
+        spotifyUrl: '',
+        active: false,
+        createdAt: 0,
+        ...playlist,
+        tracks: statuses.map((status, i) => ({
           id: i + 1,
           artist: 'A',
           name: `T${i}`,
@@ -57,7 +51,8 @@ describe('PlaylistService', () => {
           youtubeUrl: '',
           status,
         })),
-      );
+      },
+    ]);
     return firstValueFrom(service.getStatus$(1));
   }
 
@@ -99,5 +94,18 @@ describe('PlaylistService', () => {
 
   it('is in progress, not an error, while its tracks are not added yet', async () => {
     expect(await statusOf([])).toBe(PlaylistStatusEnum.InProgress);
+  });
+
+  it('keeps the tracks out of the playlist itself', async () => {
+    await statusOf([Completed]);
+    const playlist = await firstValueFrom(service.getById(1));
+    expect(playlist).not.toHaveProperty('tracks');
+  });
+
+  it('retries the failed tracks with a POST', () => {
+    service.retryFailed(4);
+    const req = http.expectOne('/api/playlist/4/retry');
+    expect(req.request.method).toBe('POST');
+    req.flush(null);
   });
 });

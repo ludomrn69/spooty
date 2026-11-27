@@ -1,6 +1,9 @@
 import { TestBed } from '@angular/core/testing';
 import { provideHttpClient, withXhr } from '@angular/common/http';
-import { provideHttpClientTesting } from '@angular/common/http/testing';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { Socket } from 'ngx-socket-io';
 import { firstValueFrom } from 'rxjs';
 import { TrackService } from './track.service';
@@ -42,6 +45,15 @@ describe('TrackService', () => {
     expect(
       (await firstValueFrom(service.getAllByPlaylist(1))).map((t) => t.id),
     ).toEqual([5]);
+  });
+
+  it('retries a track with a POST', () => {
+    const http = TestBed.inject(HttpTestingController);
+    service.retry(5);
+    const req = http.expectOne('/api/track/5/retry');
+    expect(req.request.method).toBe('POST');
+    req.flush(null);
+    http.verify();
   });
 
   it('should remove a deleted track even when the server sends its id as a string', async () => {

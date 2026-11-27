@@ -59,8 +59,9 @@ export class TrackEntity {
   @Column({ default: TrackStatusEnum.New })
   status?: TrackStatusEnum;
 
-  @Column({ nullable: true })
-  error?: string;
+  // Type spelled out: TypeORM must not depend on how the compiler describes "string | null"
+  @Column({ type: 'varchar', nullable: true })
+  error?: string | null;
 
   @Column({ default: 0 })
   createdAt?: number;
@@ -70,3 +71,6 @@ export class TrackEntity {
   })
   playlist?: PlaylistEntity;
 }
+
+/** A track read from or saved to the database, hence with its id */
+export type SavedTrack = TrackEntity & { id: number };

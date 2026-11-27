@@ -14,7 +14,9 @@
     ],
     "incremental": true,
     "skipLibCheck": true,
-    "strictNullChecks": false,
+    "strictNullChecks": true,
+    // Entities and injected properties (@WebSocketServer) are filled by TypeORM and Nest
+    "strictPropertyInitialization": false,
     "noImplicitAny": false,
     "strictBindCallApply": false,
     "forceConsistentCasingInFileNames": false,

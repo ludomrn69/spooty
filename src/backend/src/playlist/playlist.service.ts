@@ -6,7 +6,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { FindOptionsWhere, Repository } from 'typeorm';
 import { PlaylistEntity } from './playlist.entity';
 import { TrackService } from '../track/track.service';
 import { WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
@@ -16,11 +16,17 @@ import { Interval } from '@nestjs/schedule';
 import { TrackEntity, TrackStatusEnum } from '../track/track.entity';
 import { UtilsService } from '../shared/utils.service';
 import {
+  EMBED_MAX_TRACKS,
   SpotifyCollection,
   SpotifyService,
   SpotifyTrack,
 } from '../shared/spotify.service';
 import { UsbService } from '../shared/usb.service';
+
+/** Shown on a playlist read from a public Spotify page that may not list every track */
+export const TRUNCATED_WARNING =
+  `Spotify n'a donné que les ${EMBED_MAX_TRACKS} premiers morceaux (limite de sa page ` +
+  `publique) : s'il y en a plus, les suivants ne sont pas téléchargés.`;
 
 enum WsPlaylistOperation {
   New = 'playlistNew',
@@ -49,7 +55,7 @@ export class PlaylistService {
 
   findAll(
     relations: Record<string, boolean> = { tracks: true },
-    where?: Partial<PlaylistEntity>,
+    where?: FindOptionsWhere<PlaylistEntity>,
   ): Promise<PlaylistEntity[]> {
     return this.repository.find({ where, relations });
   }
@@ -68,11 +74,15 @@ export class PlaylistService {
     let playlist2Save: PlaylistEntity;
     try {
       collection = await this.spotifyService.getCollection(playlist.spotifyUrl);
-      playlist2Save = { ...playlist, name: collection.name };
+      playlist2Save = {
+        ...playlist,
+        name: collection.name,
+        warning: collection.truncated ? TRUNCATED_WARNING : null,
+      };
       if (!collection.tracks.length) {
         playlist2Save.error = `Aucun morceau trouvé dans « ${collection.name} »`;
       } else {
-        this.createPlaylistFolderStructure(playlist2Save.name);
+        this.createPlaylistFolderStructure(collection.name);
       }
     } catch (err) {
       this.logger.error(err);
@@ -163,9 +173,25 @@ export class PlaylistService {
     return this.utilsService.getPlaylistFolderPath(playlist.name);
   }
 
-  private createPlaylistFolderStructure(playlistName: string): void {
+  /** Creates the folder of a playlist if needed, and returns its path */
+  private createPlaylistFolderStructure(playlistName: string): string {
     const playlistPath = this.utilsService.getPlaylistFolderPath(playlistName);
     fs.mkdirSync(playlistPath, { recursive: true });
+    return playlistPath;
+  }
+
+  /** Highest "07 - …" number among the files of a folder (0 if none) */
+  private highestFileNumber(folder: string): number {
+    try {
+      return Math.max(
+        0,
+        ...fs
+          .readdirSync(folder)
+          .map((file) => Number(/^(\d+) - /.exec(file)?.[1] ?? 0)),
+      );
+    } catch {
+      return 0;
+    }
   }
 
   @Interval(3_600_000)
@@ -173,6 +199,7 @@ export class PlaylistService {
     const activePlaylists = await this.findAll({}, { active: true });
     for (const playlist of activePlaylists) {
       let tracks: SpotifyTrack[] = [];
+      let folder: string;
       try {
         const collection = await this.spotifyService.getCollection(
           playlist.spotifyUrl,
@@ -181,11 +208,17 @@ export class PlaylistService {
         // A playlist that failed at creation has no name yet: take it from Spotify,
         // otherwise its files would end up in an "untitled" folder
         const name = playlist.name || collection.name;
-        if (playlist.error || playlist.name !== name) {
-          await this.update(playlist.id, { error: null, name });
+        const warning = collection.truncated ? TRUNCATED_WARNING : null;
+        if (
+          playlist.error ||
+          playlist.name !== name ||
+          (playlist.warning ?? null) !== warning
+        ) {
+          await this.update(playlist.id, { error: null, name, warning });
           playlist.name = name;
+          playlist.warning = warning;
         }
-        this.createPlaylistFolderStructure(playlist.name);
+        folder = this.createPlaylistFolderStructure(name);
       } catch (err) {
         this.logger.error(err);
         await this.update(playlist.id, { error: String(err) });
@@ -197,18 +230,27 @@ export class PlaylistService {
         if (t.spotifyUrl) known.add(t.spotifyUrl);
         known.add(this.trackKey(t));
       });
-      for (const [index, track] of tracks.entries()) {
-        if (
-          (track.spotifyUrl && known.has(track.spotifyUrl)) ||
-          known.has(this.trackKey(track))
-        ) {
-          continue;
-        }
+      const added = tracks.filter(
+        (track) =>
+          !(track.spotifyUrl && known.has(track.spotifyUrl)) &&
+          !known.has(this.trackKey(track)),
+      );
+      // Numbered after the highest number already used, in the list or on the disk (a
+      // track removed from the list keeps its file): a track inserted in the middle of
+      // the playlist, or added after a removed one, must not reuse an existing number
+      let number = Math.max(
+        existing.length,
+        ...existing.map((t) => t.trackNumber ?? 0),
+        this.highestFileNumber(folder),
+      );
+      const total = number + added.length;
+      for (const track of added) {
+        number++;
         this.logger.log(
           `New track in "${playlist.name}": ${track.artist} - ${track.name}`,
         );
         await this.trackService.create(
-          this.toTrackEntity(track, index + 1, tracks.length),
+          this.toTrackEntity(track, number, total),
           playlist,
         );
       }

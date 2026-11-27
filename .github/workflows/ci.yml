@@ -1,0 +1,29 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Lint (backend)
+        run: npm run lint -w backend
+      - name: Unit tests (backend)
+        run: npm test -w backend
+      - name: End-to-end tests (backend)
+        run: npm run test:e2e -w backend
+      - name: Tests (frontend)
+        run: npm test -w frontend -- --watch=false
+      - name: Build
+        run: npm run build

@@ -21,7 +21,7 @@ import { EnvironmentEnum } from './environmentEnum';
         type: 'better-sqlite3',
         database: resolve(
           __dirname,
-          configService.get<string>(EnvironmentEnum.DB_PATH),
+          configService.getOrThrow<string>(EnvironmentEnum.DB_PATH),
         ),
         entities: [TrackEntity, PlaylistEntity],
         synchronize: true,
@@ -34,7 +34,7 @@ import { EnvironmentEnum } from './environmentEnum';
         {
           rootPath: resolve(
             __dirname,
-            configService.get<string>(EnvironmentEnum.FE_PATH),
+            configService.getOrThrow<string>(EnvironmentEnum.FE_PATH),
           ),
           // Express 5 syntax: named wildcard
           exclude: ['/api/{*splat}'],

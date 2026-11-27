@@ -36,6 +36,11 @@
       }
     </span>
   </p>
+  @if (playlist.warning && !playlist.error) {
+    <div class="panel-block has-text-warning-dark is-size-7">
+      <i class="fa-solid fa-triangle-exclamation"></i>&nbsp; {{ playlist.warning }}
+    </div>
+  }
   @if (playlist.collapsed) {
     <app-track-list [playlistId]="playlist.id"></app-track-list>
   }

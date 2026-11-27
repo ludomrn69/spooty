@@ -4,6 +4,8 @@ import { AppModule } from './app.module';
 import * as fs from 'fs';
 import { resolve } from 'path';
 import { EnvironmentEnum } from './environmentEnum';
+import type { NestExpressApplication } from '@nestjs/platform-express';
+import { APP_OPTIONS, configureApp } from './setup';
 
 const logger = new Logger('Bootstrap');
 
@@ -21,9 +23,12 @@ function ensureDownloadsFolder(): void {
 
 async function bootstrap() {
   ensureDownloadsFolder();
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(
+    AppModule,
+    APP_OPTIONS,
+  );
+  configureApp(app);
   app.enableShutdownHooks();
-  app.setGlobalPrefix('api');
   const port = Number(process.env[EnvironmentEnum.PORT] || 3000);
   // Only reachable from this computer by default: Spooty has no password.
   // Set HOST=0.0.0.0 to open it to the local network (Docker does).

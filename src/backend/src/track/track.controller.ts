@@ -2,9 +2,11 @@ import {
   Controller,
   Delete,
   Get,
+  HttpCode,
   NotFoundException,
   Param,
   ParseIntPipe,
+  Post,
   Res,
   StreamableFile,
 } from '@nestjs/common';
@@ -52,7 +54,9 @@ export class TrackController {
     return this.service.remove(id);
   }
 
-  @Get('retry/:id')
+  // POST, like every action: a GET could be triggered by any web page (<img src=…>)
+  @Post(':id/retry')
+  @HttpCode(204)
   retry(@Param('id', ParseIntPipe) id: number): Promise<void> {
     return this.service.retry(id);
   }

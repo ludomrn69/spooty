@@ -12,8 +12,13 @@ export class PlaylistEntity {
   @Column()
   spotifyUrl: string;
 
-  @Column({ nullable: true })
-  error?: string;
+  // Type spelled out: TypeORM must not depend on how the compiler describes "string | null"
+  @Column({ type: 'varchar', nullable: true })
+  error?: string | null;
+
+  /** Something the user should know, the playlist being usable anyway */
+  @Column({ type: 'varchar', nullable: true })
+  warning?: string | null;
 
   @Column({ default: false })
   active?: boolean;

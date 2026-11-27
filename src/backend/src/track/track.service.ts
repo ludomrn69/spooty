@@ -1,7 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { In, Repository } from 'typeorm';
-import { TrackEntity, TrackStatusEnum } from './track.entity';
+import { SavedTrack, TrackEntity, TrackStatusEnum } from './track.entity';
 import { PlaylistEntity } from '../playlist/playlist.entity';
 import { ConfigService } from '@nestjs/config';
 import { resolve } from 'path';
@@ -29,8 +29,8 @@ const SEARCH_CONCURRENCY = 2;
 export class TrackService implements OnApplicationBootstrap {
   @WebSocketServer() io: Server;
   private readonly logger = new Logger(TrackService.name);
-  readonly searchQueue: WorkQueue<TrackEntity>;
-  readonly downloadQueue: WorkQueue<TrackEntity>;
+  readonly searchQueue: WorkQueue<SavedTrack>;
+  readonly downloadQueue: WorkQueue<SavedTrack>;
 
   constructor(
     @InjectRepository(TrackEntity)
@@ -57,22 +57,26 @@ export class TrackService implements OnApplicationBootstrap {
     );
   }
 
+  // Everything read from the database has an id
+
   getAll(
     where?: { [key: string]: any },
     relations: Record<string, boolean> = {},
-  ): Promise<TrackEntity[]> {
-    return this.repository.find({ where, relations });
+  ): Promise<SavedTrack[]> {
+    return this.repository.find({ where, relations }) as Promise<SavedTrack[]>;
   }
 
-  getAllByPlaylist(id: number): Promise<TrackEntity[]> {
-    return this.repository.find({ where: { playlist: { id } } });
+  getAllByPlaylist(id: number): Promise<SavedTrack[]> {
+    return this.repository.find({ where: { playlist: { id } } }) as Promise<
+      SavedTrack[]
+    >;
   }
 
-  get(id: number): Promise<TrackEntity | null> {
+  get(id: number): Promise<SavedTrack | null> {
     return this.repository.findOne({
       where: { id },
       relations: { playlist: true },
-    });
+    }) as Promise<SavedTrack | null>;
   }
 
   async remove(id: number): Promise<void> {
@@ -80,12 +84,12 @@ export class TrackService implements OnApplicationBootstrap {
     this.io.emit(WsTrackOperation.Delete, { id });
   }
 
-  async create(track: TrackEntity, playlist?: PlaylistEntity): Promise<void> {
-    const savedTrack = await this.repository.save({
+  async create(track: TrackEntity, playlist: PlaylistEntity): Promise<void> {
+    const savedTrack = (await this.repository.save({
       ...track,
       createdAt: Date.now(),
       playlist,
-    });
+    })) as SavedTrack;
     this.searchQueue.add(this.jobKey(savedTrack), savedTrack);
     this.io.emit(WsTrackOperation.New, {
       track: savedTrack,
@@ -104,7 +108,11 @@ export class TrackService implements OnApplicationBootstrap {
       return;
     }
     // Reset the status first, otherwise it could overwrite the progress of the new job
-    const resetTrack = { ...track, status: TrackStatusEnum.New, error: null };
+    const resetTrack: SavedTrack = {
+      ...track,
+      status: TrackStatusEnum.New,
+      error: null,
+    };
     await this.update(id, resetTrack);
     this.searchQueue.add(this.jobKey(resetTrack), resetTrack);
   }
@@ -139,10 +147,9 @@ export class TrackService implements OnApplicationBootstrap {
         continue;
       }
       const canDownload =
-        track.youtubeUrl &&
-        [TrackStatusEnum.Queued, TrackStatusEnum.Downloading].includes(
-          track.status,
-        );
+        !!track.youtubeUrl &&
+        (track.status === TrackStatusEnum.Queued ||
+          track.status === TrackStatusEnum.Downloading);
       const queue = canDownload ? this.downloadQueue : this.searchQueue;
       queue.add(this.jobKey(track), track);
       resumed++;
@@ -152,12 +159,12 @@ export class TrackService implements OnApplicationBootstrap {
     }
   }
 
-  async findOnYoutube(track: TrackEntity): Promise<void> {
+  async findOnYoutube(track: SavedTrack): Promise<void> {
     if (!(await this.get(track.id))) {
       return;
     }
     // Already downloaded (same album added again, playlist removed then added back…)
-    if (track.playlist && this.isDownloaded(track)) {
+    if (track.playlist && this.isDownloaded(track, track.playlist)) {
       await this.update(track.id, {
         ...track,
         status: TrackStatusEnum.Completed,
@@ -194,11 +201,11 @@ export class TrackService implements OnApplicationBootstrap {
     }
   }
 
-  async downloadFromYoutube(track: TrackEntity): Promise<void> {
+  async downloadFromYoutube(track: SavedTrack): Promise<void> {
     if (!(await this.get(track.id))) {
       return;
     }
-    if (track.playlist && this.isDownloaded(track)) {
+    if (track.playlist && this.isDownloaded(track, track.playlist)) {
       await this.update(track.id, {
         ...track,
         status: TrackStatusEnum.Completed,
@@ -210,10 +217,13 @@ export class TrackService implements OnApplicationBootstrap {
       ...track,
       status: TrackStatusEnum.Downloading,
     });
-    let error: string;
+    let error: string | undefined;
     try {
       if (!track.youtubeUrl) {
         throw new Error('Aucune vidéo YouTube trouvée pour ce morceau');
+      }
+      if (!track.playlist) {
+        throw new Error("Ce morceau n'appartient plus à aucune playlist");
       }
       const folderName = this.getFolderName(track, track.playlist);
       await this.youtubeService.downloadAndFormat(track, folderName);
@@ -233,7 +243,7 @@ export class TrackService implements OnApplicationBootstrap {
    * Playlists read from Spotify's public pages give neither the album nor the cover:
    * fetch them for this track. Never fails: the track is downloaded anyway.
    */
-  private async completeDetails(track: TrackEntity): Promise<TrackEntity> {
+  private async completeDetails(track: SavedTrack): Promise<SavedTrack> {
     const missing =
       !track.album || !track.albumArtist || !track.coverUrl || !track.year;
     if (!missing || !track.spotifyUrl) {
@@ -244,7 +254,7 @@ export class TrackService implements OnApplicationBootstrap {
         track.spotifyUrl,
       );
       // Keep what we already have: name and artist must match the file name
-      const completed: TrackEntity = {
+      const completed: SavedTrack = {
         ...track,
         album: track.album || details.album,
         albumArtist: track.albumArtist || details.albumArtist,
@@ -261,8 +271,8 @@ export class TrackService implements OnApplicationBootstrap {
     }
   }
 
-  isDownloaded(track: TrackEntity): boolean {
-    return fs.existsSync(this.getFolderName(track, track.playlist));
+  isDownloaded(track: TrackEntity, playlist: PlaylistEntity): boolean {
+    return fs.existsSync(this.getFolderName(track, playlist));
   }
 
   getTrackFileName(track: TrackEntity): string {

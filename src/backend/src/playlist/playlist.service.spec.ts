@@ -1,6 +1,8 @@
 import type { Mock } from 'vitest';
+import { mkdtempSync, rmSync, writeFileSync } from 'fs';
 import { tmpdir } from 'os';
-import { PlaylistService } from './playlist.service';
+import { join } from 'path';
+import { PlaylistService, TRUNCATED_WARNING } from './playlist.service';
 import { PlaylistEntity } from './playlist.entity';
 import { UtilsService } from '../shared/utils.service';
 
@@ -10,8 +12,10 @@ describe('PlaylistService', () => {
   let trackService: { [k: string]: Mock };
   let spotifyService: { getCollection: Mock };
   let utilsService: UtilsService;
+  let folder: string;
 
   beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'spooty-test-'));
     repository = {
       save: vi.fn().mockImplementation(async (p) => ({ id: 1, ...p })),
       update: vi.fn(),
@@ -24,8 +28,8 @@ describe('PlaylistService', () => {
     };
     spotifyService = { getCollection: vi.fn() };
     utilsService = new UtilsService({ get: () => '' } as any);
-    // Folder creation is not under test: point it to a throwaway path
-    vi.spyOn(utilsService, 'getPlaylistFolderPath').mockReturnValue(tmpdir());
+    // Every playlist folder is this throwaway one
+    vi.spyOn(utilsService, 'getPlaylistFolderPath').mockReturnValue(folder);
     service = new PlaylistService(
       repository as any,
       trackService as any,
@@ -35,6 +39,8 @@ describe('PlaylistService', () => {
     );
     service.io = { emit: vi.fn() } as any;
   });
+
+  afterEach(() => rmSync(folder, { recursive: true, force: true }));
 
   it('marks a playlist without any track as failed', async () => {
     spotifyService.getCollection.mockResolvedValue({
@@ -82,6 +88,7 @@ describe('PlaylistService', () => {
     expect(repository.update).toHaveBeenCalledWith(7, {
       error: null,
       name: 'Recovered',
+      warning: null,
     });
     expect(utilsService.getPlaylistFolderPath).toHaveBeenCalledWith(
       'Recovered',
@@ -177,5 +184,84 @@ describe('PlaylistService', () => {
         year: 2005,
       }),
     );
+  });
+
+  it('numbers the new tracks of a followed playlist after the existing ones', async () => {
+    const playlist = { id: 7, spotifyUrl: 'url', active: true, name: 'P' };
+    repository.find.mockResolvedValue([playlist]);
+    const url = (n: number) => `https://open.spotify.com/track/${n}`;
+    // 01 to 03 in the list; 04 was removed from the list but its file is still there
+    trackService.getAllByPlaylist.mockResolvedValue(
+      [1, 2, 3].map((n) => ({
+        artist: 'A',
+        name: `T${n}`,
+        spotifyUrl: url(n),
+        trackNumber: n,
+      })),
+    );
+    writeFileSync(join(folder, '04 - A - Removed.mp3'), '');
+    // On Spotify, "New" was inserted in second position
+    spotifyService.getCollection.mockResolvedValue({
+      name: 'P',
+      type: 'playlist',
+      tracks: [
+        { name: 'T1', artist: 'A', spotifyUrl: url(1) },
+        { name: 'New', artist: 'A', spotifyUrl: url(9) },
+        { name: 'T2', artist: 'A', spotifyUrl: url(2) },
+        { name: 'T3', artist: 'A', spotifyUrl: url(3) },
+        { name: 'Last', artist: 'A', spotifyUrl: url(10) },
+      ],
+    });
+    await service.checkActivePlaylists();
+    expect(
+      trackService.create.mock.calls.map((c) => [
+        c[0].fileName,
+        c[0].trackNumber,
+        c[0].trackTotal,
+      ]),
+    ).toEqual([
+      ['05 - A - New', 5, 6],
+      ['06 - A - Last', 6, 6],
+    ]);
+  });
+
+  it('warns when Spotify may not have listed every track', async () => {
+    spotifyService.getCollection.mockResolvedValue({
+      name: 'Big',
+      type: 'playlist',
+      truncated: true,
+      tracks: [{ name: 'T', artist: 'A' }],
+    });
+    await service.create({
+      spotifyUrl: 'https://open.spotify.com/playlist/x',
+    } as PlaylistEntity);
+    expect(repository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ warning: TRUNCATED_WARNING }),
+    );
+    // Still downloaded
+    expect(trackService.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('updates the warning of a followed playlist', async () => {
+    const playlist = {
+      id: 7,
+      spotifyUrl: 'url',
+      active: true,
+      name: 'P',
+      warning: TRUNCATED_WARNING,
+    };
+    repository.find.mockResolvedValue([playlist]);
+    spotifyService.getCollection.mockResolvedValue({
+      name: 'P',
+      type: 'playlist',
+      truncated: false,
+      tracks: [],
+    });
+    await service.checkActivePlaylists();
+    expect(repository.update).toHaveBeenCalledWith(7, {
+      error: null,
+      name: 'P',
+      warning: null,
+    });
   });
 });

@@ -38,7 +38,8 @@ novembre 2026 sur la branche Git `revive`.
 - **Arrêter** : fermer la fenêtre du Terminal. Les téléchargements en cours reprennent au
   lancement suivant.
 - **Télécharger** : coller un lien Spotify (album, playlist, titre ou artiste), puis
-  cliquer sur **Télécharger**. Pour un artiste, Spooty prend ses 10 dernières sorties.
+  cliquer sur **Télécharger**. Pour un artiste, Spooty prend ses 10 dernières sorties
+  avec des identifiants Spotify, et ses 10 titres les plus écoutés sans.
 - **Fichiers** : ils arrivent dans `downloads/<Artiste - Album>/` à la racine du projet,
   numérotés dans l'ordre Spotify : `01 - Artiste - Titre.mp3`.
 - **Boutons d'une playlist** :
@@ -47,7 +48,7 @@ novembre 2026 sur la branche Git `revive`.
   | ----- | ------ |
   | 📂 | Ouvrir le dossier dans le Finder |
   | USB | Copier sur une clé USB |
-  | 🔒 | Suivre la playlist : ses nouveaux morceaux sont téléchargés automatiquement (vérification toutes les heures) |
+  | 🔒 | Suivre la playlist : ses nouveaux morceaux sont téléchargés automatiquement (vérification toutes les heures), et numérotés à la suite des fichiers déjà là |
   | ↻ | Relancer les morceaux en erreur |
   | ✕ | Retirer de la liste (les fichiers restent sur le disque) |
 
@@ -89,6 +90,11 @@ Pour créer des identifiants, crée une app sur https://developer.spotify.com/da
   - **avec identifiants** : album, artiste de l'album, année et pochette ;
   - **sans identifiants** : seulement la pochette et l'année.
 
+  ⚠️ La page publique ne montre que les **100 premiers morceaux** d'une playlist. Pour une
+  playlist plus longue, Spooty affiche un avertissement : les morceaux suivants ne sont pas
+  téléchargés (et, pour une playlist suivie, les ajouts au-delà de la 100ᵉ place ne sont pas
+  vus).
+
 ## Réglages (`src/backend/.env`)
 
 Après une modification, relance Spooty.
@@ -100,9 +106,10 @@ Après une modification, relance Spooty.
 | `AUDIO_BITRATE` | `192k` | Débit audio |
 | `PORT` | `3000` | Port de la page web |
 | `HOST` | `127.0.0.1` | `127.0.0.1` : accessible depuis ce Mac seulement. `0.0.0.0` : ouvert au réseau local, **sans mot de passe** |
+| `ALLOWED_HOSTS` | | Autres noms par lesquels ouvrir Spooty, séparés par des virgules. `localhost`, les adresses IP et le nom de ce Mac marchent toujours |
 | `DOWNLOAD_CONCURRENCY` | `3` | Nombre de morceaux téléchargés en même temps |
 | `SPOTIFY_MARKET` | `FR` | Pays du catalogue Spotify |
-| `SPOTIFY_ARTIST_MAX_RELEASES` | `10` | Nombre de sorties prises pour un lien d'artiste |
+| `SPOTIFY_ARTIST_MAX_RELEASES` | `10` | Nombre de sorties prises pour un lien d'artiste (avec identifiants) |
 | `YT_COOKIES_FROM_BROWSER` | | Navigateur dont réutiliser les cookies YouTube (`safari`, `chrome`, `firefox`) |
 
 ## Entretien
@@ -123,6 +130,9 @@ Pour développer :
 | `npm run test:e2e -w backend` | Test de démarrage complet, sur une base temporaire |
 | `npm test -w frontend` | Tests du frontend |
 | `npm run lint -w backend` | Vérification du style |
+
+Sur GitHub, tous ces tests et la compilation tournent à chaque envoi de code
+([.github/workflows/ci.yml](.github/workflows/ci.yml)).
 
 ## Ce qui a changé par rapport à l'original
 
@@ -161,6 +171,8 @@ Pour développer :
 - Lancement en double-clic.
 - Interface en français.
 - Accès limité à ce Mac.
+- Les autres sites web ne peuvent pas piloter Spooty à ta place : ni formulaire caché, ni
+  « DNS rebinding ».
 - L'API n'accepte que les champs attendus.
 
 ### Technique
@@ -169,7 +181,8 @@ Pour développer :
   better-sqlite3.
 - **Plus de Redis** : la file d'attente est en mémoire, et la base sert de référence.
 - **Plus de fluent-ffmpeg** (abandonné) : ffmpeg est appelé directement.
-- **Tests** sous Vitest.
+- **Tests** sous Vitest, lancés automatiquement sur GitHub.
+- **TypeScript** : contrôle strict des valeurs nulles dans le backend.
 - **npm audit** : 0 faille, contre 90 au départ.
 
 ## Tests effectués (novembre 2026, en conditions réelles sur ce Mac)

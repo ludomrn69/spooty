@@ -1,7 +1,7 @@
 import { WorkQueue } from './work-queue';
 
 const deferred = () => {
-  let resolve: () => void;
+  let resolve!: () => void;
   const promise = new Promise<void>((r) => (resolve = r));
   return { promise, resolve };
 };

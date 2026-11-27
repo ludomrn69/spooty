@@ -15,6 +15,7 @@ import {combineLatest, filter, first, map, Observable, of, switchMap, tap} from 
 import {TrackService} from "./track.service";
 import {Socket} from "ngx-socket-io";
 import {Playlist} from "../models/playlist";
+import {Track} from "../models/track";
 
 const STORE_NAME = 'playlist';
 const ENDPOINT = '/api/playlist';
@@ -116,13 +117,20 @@ export class PlaylistService {
     );
   }
 
+  /** Loads the playlists with their tracks, in a single request */
   fetch(): void {
-    this.http.get<Playlist[]>(ENDPOINT).pipe(
-      tap((data: Playlist[]) => this.store.update(
-        setEntities(data),
-        setEntities(data.map(item => ({id: item.id, collapsed: false})), {ref: UIEntitiesRef})
-      )),
-      tap((data: Playlist[]) => data.forEach(playlist => this.trackService.fetch(playlist.id))),
+    this.http.get<(Playlist & {tracks?: Track[]})[]>(ENDPOINT).pipe(
+      tap(data => {
+        // Tracks first: a playlist must not show up as empty, even for an instant
+        this.trackService.setAll(
+          data.flatMap(({id, tracks}) => (tracks ?? []).map(track => ({...track, playlistId: id})))
+        );
+        const playlists: Playlist[] = data.map(({tracks: _, ...playlist}) => playlist);
+        this.store.update(
+          setEntities(playlists),
+          setEntities(playlists.map(item => ({id: item.id, collapsed: false})), {ref: UIEntitiesRef})
+        );
+      }),
     ).subscribe();
   }
 
@@ -141,7 +149,7 @@ export class PlaylistService {
   }
 
   retryFailed(id: number): void {
-    this.http.get<void>(`${ENDPOINT}/retry/${id}`).subscribe();
+    this.http.post<void>(`${ENDPOINT}/${id}/retry`, {}).subscribe();
   }
 
   setActive(id: number, active: boolean): void {

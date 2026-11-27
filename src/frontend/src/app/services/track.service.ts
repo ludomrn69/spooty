@@ -1,8 +1,8 @@
 import { Injectable } from '@angular/core';
 import {createStore} from "@ngneat/elf";
-import {deleteEntities, selectManyByPredicate, upsertEntities, withEntities} from "@ngneat/elf-entities";
+import {deleteEntities, selectManyByPredicate, setEntities, upsertEntities, withEntities} from "@ngneat/elf-entities";
 import {Socket} from "ngx-socket-io";
-import {map, Observable, tap} from "rxjs";
+import {map, Observable} from "rxjs";
 import {HttpClient} from "@angular/common/http";
 import {Track, TrackStatusEnum} from "../models/track";
 
@@ -46,10 +46,9 @@ export class TrackService {
     this.initWsConnection();
   }
 
-  fetch(playlistId: number): void {
-    this.http.get<Track[]>(`${ENDPOINT}/playlist/${playlistId}`).pipe(
-      tap((data: Track[]) => this.store.update(upsertEntities(data.map(track => ({...track, playlistId}))))),
-    ).subscribe();
+  /** Replaces every track: they come with the playlists (see PlaylistService.fetch) */
+  setAll(tracks: Track[]): void {
+    this.store.update(setEntities(tracks));
   }
 
   delete(id: number): void {
@@ -57,7 +56,7 @@ export class TrackService {
   }
 
   retry(id: number): void {
-    this.http.get(`${ENDPOINT}/retry/${id}`).subscribe();
+    this.http.post<void>(`${ENDPOINT}/${id}/retry`, {}).subscribe();
   }
 
   private initWsConnection(): void {
