@@ -1,20 +1,28 @@
-import {Component} from '@angular/core';
-import {FormsModule} from "@angular/forms";
-import { CommonModule } from "@angular/common";
-import {PlaylistService, PlaylistStatusEnum} from "./services/playlist.service";
-import {PlaylistBoxComponent} from "./components/playlist-box/playlist-box.component";
-import {UsbDialogComponent} from "./components/usb-dialog/usb-dialog.component";
+import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { FormsModule } from '@angular/forms';
+import { CommonModule } from '@angular/common';
+import {
+  PlaylistService,
+  PlaylistStatusEnum,
+} from './services/playlist.service';
+import { PlaylistBoxComponent } from './components/playlist-box/playlist-box.component';
+import { UsbDialogComponent } from './components/usb-dialog/usb-dialog.component';
 
 @Component({
-    selector: 'app-root',
-    imports: [CommonModule, FormsModule, PlaylistBoxComponent, UsbDialogComponent],
-    templateUrl: './app.component.html',
-    styleUrl: './app.component.scss',
-    standalone: true,
+  selector: 'app-root',
+  imports: [
+    CommonModule,
+    FormsModule,
+    PlaylistBoxComponent,
+    UsbDialogComponent,
+  ],
+  templateUrl: './app.component.html',
+  styleUrl: './app.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: true,
 })
 export class AppComponent {
-
-  url = ''
+  url = '';
   createLoading$ = this.playlistService.createLoading$;
   playlists$ = this.playlistService.all$;
 

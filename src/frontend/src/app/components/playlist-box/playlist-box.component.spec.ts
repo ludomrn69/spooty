@@ -1,5 +1,5 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Socket } from 'ngx-socket-io';
 import { PlaylistBoxComponent } from './playlist-box.component';
@@ -12,7 +12,7 @@ describe('PlaylistBoxComponent', () => {
     await TestBed.configureTestingModule({
       imports: [PlaylistBoxComponent],
       providers: [
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
         { provide: Socket, useValue: { on: () => undefined } },
       ],
@@ -33,6 +33,8 @@ describe('PlaylistBoxComponent', () => {
 
   it('should create', () => {
     expect(component).toBeTruthy();
-    expect((fixture.nativeElement as HTMLElement).textContent).toContain('My playlist');
+    expect((fixture.nativeElement as HTMLElement).textContent).toContain(
+      'My playlist',
+    );
   });
 });

@@ -1,5 +1,5 @@
 import { TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClient, withXhr } from '@angular/common/http';
 import { provideHttpClientTesting } from '@angular/common/http/testing';
 import { Socket } from 'ngx-socket-io';
 import { firstValueFrom } from 'rxjs';
@@ -23,9 +23,15 @@ describe('TrackService', () => {
     handlers = {};
     TestBed.configureTestingModule({
       providers: [
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
-        { provide: Socket, useValue: { on: (event: string, cb: (data: any) => void) => (handlers[event] = cb) } },
+        {
+          provide: Socket,
+          useValue: {
+            on: (event: string, cb: (data: any) => void) =>
+              (handlers[event] = cb),
+          },
+        },
       ],
     });
     service = TestBed.inject(TrackService);
@@ -33,13 +39,17 @@ describe('TrackService', () => {
 
   it('should add tracks pushed by the server', async () => {
     handlers['trackNew']({ track: track(5), playlistId: 1 });
-    expect((await firstValueFrom(service.getAllByPlaylist(1))).map((t) => t.id)).toEqual([5]);
+    expect(
+      (await firstValueFrom(service.getAllByPlaylist(1))).map((t) => t.id),
+    ).toEqual([5]);
   });
 
   it('should remove a deleted track even when the server sends its id as a string', async () => {
     handlers['trackNew']({ track: track(5), playlistId: 1 });
     handlers['trackNew']({ track: track(6), playlistId: 1 });
     handlers['trackDelete']({ id: '5' });
-    expect((await firstValueFrom(service.getAllByPlaylist(1))).map((t) => t.id)).toEqual([6]);
+    expect(
+      (await firstValueFrom(service.getAllByPlaylist(1))).map((t) => t.id),
+    ).toEqual([6]);
   });
 });

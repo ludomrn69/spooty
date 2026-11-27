@@ -1,15 +1,22 @@
-import {Component, computed, effect, signal, untracked} from '@angular/core';
-import {HttpErrorResponse} from "@angular/common/http";
-import {UsbService, UsbVolume} from "../../services/usb.service";
+import {
+  Component,
+  computed,
+  effect,
+  signal,
+  untracked,
+  ChangeDetectionStrategy,
+} from '@angular/core';
+import { HttpErrorResponse } from '@angular/common/http';
+import { UsbService, UsbVolume } from '../../services/usb.service';
 
 @Component({
   selector: 'app-usb-dialog',
   templateUrl: './usb-dialog.component.html',
   styleUrl: './usb-dialog.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
   standalone: true,
 })
 export class UsbDialogComponent {
-
   readonly playlist = this.usbService.dialogPlaylist;
   readonly volumes = signal<UsbVolume[]>([]);
   readonly supported = signal(true);
@@ -27,9 +34,11 @@ export class UsbDialogComponent {
   readonly percent = computed(() => {
     const copy = this.copy();
     if (!copy?.totalBytes) return copy?.done ? 100 : 0;
-    return Math.round(copy.copiedBytes / copy.totalBytes * 100);
+    return Math.round((copy.copiedBytes / copy.totalBytes) * 100);
   });
-  readonly selectedVolume = computed(() => this.volumes().find(v => v.path === this.selected()));
+  readonly selectedVolume = computed(() =>
+    this.volumes().find((v) => v.path === this.selected()),
+  );
 
   constructor(private readonly usbService: UsbService) {
     // Every time the dialog opens: fresh list of keys, previous result forgotten
@@ -52,11 +61,11 @@ export class UsbDialogComponent {
   refresh(): void {
     this.loading.set(true);
     this.usbService.volumes$().subscribe({
-      next: ({supported, volumes}) => {
+      next: ({ supported, volumes }) => {
         this.supported.set(supported);
         this.volumes.set(volumes);
         // Keep the selection if the key is still there, otherwise pick the only one
-        if (!volumes.some(v => v.path === this.selected())) {
+        if (!volumes.some((v) => v.path === this.selected())) {
           this.selected.set(volumes.length === 1 ? volumes[0].path : null);
         }
         this.loading.set(false);
@@ -110,7 +119,8 @@ export class UsbDialogComponent {
 
   size(bytes?: number): string {
     if (bytes === undefined) return '?';
-    if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1).replace('.', ',')} Go`;
+    if (bytes >= 1024 ** 3)
+      return `${(bytes / 1024 ** 3).toFixed(1).replace('.', ',')} Go`;
     return `${Math.max(1, Math.round(bytes / 1024 ** 2))} Mo`;
   }
 

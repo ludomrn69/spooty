@@ -1,10 +1,14 @@
-import {Component, Input} from '@angular/core';
-import { AsyncPipe, CommonModule } from "@angular/common";
-import {TrackListComponent} from "../track-list/track-list.component";
-import {PlaylistService, PlaylistStatusEnum, PlaylistUi} from "../../services/playlist.service";
-import {Observable, map} from "rxjs";
-import {Playlist} from "../../models/playlist";
-import {UsbService} from "../../services/usb.service";
+import { Component, Input, ChangeDetectionStrategy } from '@angular/core';
+import { AsyncPipe, CommonModule } from '@angular/common';
+import { TrackListComponent } from '../track-list/track-list.component';
+import {
+  PlaylistService,
+  PlaylistStatusEnum,
+  PlaylistUi,
+} from '../../services/playlist.service';
+import { Observable, map } from 'rxjs';
+import { Playlist } from '../../models/playlist';
+import { UsbService } from '../../services/usb.service';
 
 const STATUS2CLASS = {
   [PlaylistStatusEnum.Completed]: 'is-success',
@@ -12,28 +16,24 @@ const STATUS2CLASS = {
   [PlaylistStatusEnum.Warning]: 'is-warning',
   [PlaylistStatusEnum.Error]: 'is-danger',
   [PlaylistStatusEnum.Subscribed]: 'is-primary',
-}
+};
 
 @Component({
-    selector: 'app-playlist-box',
-    imports: [
-        CommonModule,
-        AsyncPipe,
-        TrackListComponent
-    ],
-    templateUrl: './playlist-box.component.html',
-    styleUrl: './playlist-box.component.scss',
-  standalone: true
+  selector: 'app-playlist-box',
+  imports: [CommonModule, AsyncPipe, TrackListComponent],
+  templateUrl: './playlist-box.component.html',
+  styleUrl: './playlist-box.component.scss',
+  changeDetection: ChangeDetectionStrategy.Eager,
+  standalone: true,
 })
 export class PlaylistBoxComponent {
-
   @Input() set playlist(val: Playlist & PlaylistUi) {
     this._playlist = val;
     this.trackCount$ = this.service.getTrackCount(val.id);
     this.trackCompletedCount$ = this.service.getCompletedTrackCount(val.id);
-    this.statusClass$ = this.service.getStatus$(val.id).pipe(
-      map(status => STATUS2CLASS[status])
-    );
+    this.statusClass$ = this.service
+      .getStatus$(val.id)
+      .pipe(map((status) => STATUS2CLASS[status]));
   }
   get playlist(): Playlist & PlaylistUi {
     return this._playlist;
@@ -43,8 +43,10 @@ export class PlaylistBoxComponent {
   trackCompletedCount$!: Observable<number>;
   statusClass$!: Observable<string>;
 
-  constructor(private readonly service: PlaylistService,
-              private readonly usbService: UsbService) { }
+  constructor(
+    private readonly service: PlaylistService,
+    private readonly usbService: UsbService,
+  ) {}
 
   toggleCollapse(playlistId: number): void {
     this.service.toggleCollapsed(playlistId);
@@ -59,7 +61,7 @@ export class PlaylistBoxComponent {
   }
 
   toggleActive(id: number, currentActive: boolean): void {
-    this.service.setActive(id, !currentActive)
+    this.service.setActive(id, !currentActive);
   }
 
   openFolder(id: number): void {

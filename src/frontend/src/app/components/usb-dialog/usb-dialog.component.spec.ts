@@ -1,6 +1,9 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { provideHttpClient } from '@angular/common/http';
-import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
+import { provideHttpClient, withXhr } from '@angular/common/http';
+import {
+  HttpTestingController,
+  provideHttpClientTesting,
+} from '@angular/common/http/testing';
 import { Socket } from 'ngx-socket-io';
 import { UsbDialogComponent } from './usb-dialog.component';
 import { UsbService } from '../../services/usb.service';
@@ -12,17 +15,36 @@ describe('UsbDialogComponent', () => {
   let handlers: Record<string, (data: any) => void>;
 
   const text = () => (fixture.nativeElement as HTMLElement).textContent ?? '';
-  const playlist = { id: 4, name: 'Philippe Katerine - Robots Après Tout', spotifyUrl: '', active: false, createdAt: 0 };
-  const fat32 = { path: '/Volumes/CLE', name: 'CLE', filesystem: 'msdos', filesystemName: 'MS-DOS (FAT32)', freeBytes: 8 * 1024 ** 3, carFriendly: true };
+  const playlist = {
+    id: 4,
+    name: 'Philippe Katerine - Robots Après Tout',
+    spotifyUrl: '',
+    active: false,
+    createdAt: 0,
+  };
+  const fat32 = {
+    path: '/Volumes/CLE',
+    name: 'CLE',
+    filesystem: 'msdos',
+    filesystemName: 'MS-DOS (FAT32)',
+    freeBytes: 8 * 1024 ** 3,
+    carFriendly: true,
+  };
 
   beforeEach(async () => {
     handlers = {};
     await TestBed.configureTestingModule({
       imports: [UsbDialogComponent],
       providers: [
-        provideHttpClient(),
+        provideHttpClient(withXhr()),
         provideHttpClientTesting(),
-        { provide: Socket, useValue: { on: (event: string, cb: (data: any) => void) => (handlers[event] = cb) } },
+        {
+          provide: Socket,
+          useValue: {
+            on: (event: string, cb: (data: any) => void) =>
+              (handlers[event] = cb),
+          },
+        },
       ],
     }).compileComponents();
     fixture = TestBed.createComponent(UsbDialogComponent);
@@ -51,16 +73,31 @@ describe('UsbDialogComponent', () => {
     expect(text()).not.toContain('Pas en FAT32');
 
     // The only key is selected automatically
-    (fixture.nativeElement.querySelector('.button.is-primary') as HTMLButtonElement).click();
+    (
+      fixture.nativeElement.querySelector(
+        '.button.is-primary',
+      ) as HTMLButtonElement
+    ).click();
     const request = http.expectOne('/api/playlist/4/copy-to-usb');
     expect(request.request.body).toEqual({ volume: '/Volumes/CLE' });
     request.flush(null, { status: 202, statusText: 'Accepted' });
 
-    handlers['usbCopyProgress']({ playlistId: 4, copiedFiles: 7, totalFiles: 14, copiedBytes: 50, totalBytes: 100 });
+    handlers['usbCopyProgress']({
+      playlistId: 4,
+      copiedFiles: 7,
+      totalFiles: 14,
+      copiedBytes: 50,
+      totalBytes: 100,
+    });
     fixture.detectChanges();
     expect(text()).toContain('Copie en cours : 7 / 14');
 
-    handlers['usbCopyDone']({ playlistId: 4, copiedFiles: 14, skippedFiles: 0, destination: '/Volumes/CLE/x' });
+    handlers['usbCopyDone']({
+      playlistId: 4,
+      copiedFiles: 14,
+      skippedFiles: 0,
+      destination: '/Volumes/CLE/x',
+    });
     fixture.detectChanges();
     expect(text()).toContain('Copie terminée : 14 morceau(x) copié(s).');
     expect(text()).toContain('Éjecter la clé');
@@ -71,7 +108,14 @@ describe('UsbDialogComponent', () => {
     fixture.detectChanges();
     http.expectOne('/api/usb/volumes').flush({
       supported: true,
-      volumes: [{ ...fat32, filesystem: 'apfs', filesystemName: 'APFS', carFriendly: false }],
+      volumes: [
+        {
+          ...fat32,
+          filesystem: 'apfs',
+          filesystemName: 'APFS',
+          carFriendly: false,
+        },
+      ],
     });
     fixture.detectChanges();
     expect(text()).toContain('Pas en FAT32');
