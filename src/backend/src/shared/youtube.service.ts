@@ -4,7 +4,7 @@ import { execFile } from 'child_process';
 import { promisify } from 'util';
 import * as fs from 'fs';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
 import * as ffmpeg from 'fluent-ffmpeg';
 import { EnvironmentEnum } from '../environmentEnum';
 import { TrackEntity } from '../track/track.entity';
@@ -84,6 +84,8 @@ export class YoutubeService implements OnModuleInit {
     const workDir = await fs.promises.mkdtemp(join(tmpdir(), 'spooty-'));
     const tmpFile = `${filePath}.part`;
     try {
+      // The playlist folder may have been removed by hand since the playlist was added
+      await fs.promises.mkdir(dirname(filePath), { recursive: true });
       // 1. yt-dlp downloads the best audio stream into a temporary folder
       const { stdout } = await this.runYtDlp(
         [

@@ -1,0 +1,85 @@
+import { PlaylistService } from './playlist.service';
+import { PlaylistEntity } from './playlist.entity';
+
+describe('PlaylistService', () => {
+  let service: PlaylistService;
+  let repository: { [k: string]: jest.Mock };
+  let trackService: { [k: string]: jest.Mock };
+  let spotifyService: { getCollection: jest.Mock };
+  let utilsService: { getPlaylistFolderPath: jest.Mock };
+
+  beforeEach(() => {
+    repository = {
+      save: jest.fn().mockImplementation(async (p) => ({ id: 1, ...p })),
+      update: jest.fn(),
+      findOneBy: jest.fn().mockResolvedValue({}),
+      find: jest.fn(),
+    };
+    trackService = {
+      create: jest.fn(),
+      getAllByPlaylist: jest.fn().mockResolvedValue([]),
+    };
+    spotifyService = { getCollection: jest.fn() };
+    // Folder creation is not under test: point it to a throwaway path
+    utilsService = { getPlaylistFolderPath: jest.fn().mockReturnValue(require('os').tmpdir()) };
+    service = new PlaylistService(
+      repository as any,
+      trackService as any,
+      utilsService as any,
+      spotifyService as any,
+    );
+    service.io = { emit: jest.fn() } as any;
+  });
+
+  it('marks a playlist without any track as failed', async () => {
+    spotifyService.getCollection.mockResolvedValue({ name: 'Empty', type: 'playlist', tracks: [] });
+
+    await service.create({ spotifyUrl: 'https://open.spotify.com/playlist/x' } as PlaylistEntity);
+
+    expect(repository.save).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'Empty', error: 'No track found in "Empty"' }),
+    );
+    expect(trackService.create).not.toHaveBeenCalled();
+  });
+
+  it('names a subscribed playlist that failed at creation once Spotify answers', async () => {
+    const playlist = { id: 7, spotifyUrl: 'url', active: true, error: 'timeout', name: null };
+    repository.find.mockResolvedValue([playlist]);
+    spotifyService.getCollection.mockResolvedValue({
+      name: 'Recovered',
+      type: 'playlist',
+      tracks: [{ name: 'T', artist: 'A', spotifyUrl: 'https://open.spotify.com/track/1' }],
+    });
+
+    await service.checkActivePlaylists();
+
+    expect(repository.update).toHaveBeenCalledWith(7, { error: null, name: 'Recovered' });
+    expect(utilsService.getPlaylistFolderPath).toHaveBeenCalledWith('Recovered');
+    expect(trackService.create).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'T' }),
+      expect.objectContaining({ id: 7, name: 'Recovered' }),
+    );
+  });
+
+  it('only adds tracks that are not known yet', async () => {
+    const playlist = { id: 7, spotifyUrl: 'url', active: true, name: 'P' };
+    repository.find.mockResolvedValue([playlist]);
+    trackService.getAllByPlaylist.mockResolvedValue([
+      { artist: 'A', name: 'Old', spotifyUrl: 'https://open.spotify.com/track/1' },
+    ]);
+    spotifyService.getCollection.mockResolvedValue({
+      name: 'P',
+      type: 'playlist',
+      tracks: [
+        { name: 'Old', artist: 'A', spotifyUrl: 'https://open.spotify.com/track/1' },
+        { name: 'New', artist: 'A', spotifyUrl: 'https://open.spotify.com/track/2' },
+      ],
+    });
+
+    await service.checkActivePlaylists();
+
+    expect(repository.update).not.toHaveBeenCalled();
+    expect(trackService.create).toHaveBeenCalledTimes(1);
+    expect(trackService.create.mock.calls[0][0].name).toBe('New');
+  });
+});

@@ -62,7 +62,7 @@ export class TrackService {
 
   private initWsConnection(): void {
     this.socket.on(WsTrackOperation.Update, (track: Track) => this.store.update(upsertEntities(track)));
-    this.socket.on(WsTrackOperation.Delete, ({id}: {id: number}) => this.store.update(deleteEntities(id)));
+    this.socket.on(WsTrackOperation.Delete, ({id}: {id: number}) => this.store.update(deleteEntities(Number(id))));
     this.socket.on(WsTrackOperation.New, ({track, playlistId}: {track: Track, playlistId: number}) =>
       this.store.update(upsertEntities([{...track, playlistId}]))
     );

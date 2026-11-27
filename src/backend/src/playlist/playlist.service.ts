@@ -57,7 +57,11 @@ export class PlaylistService {
     try {
       collection = await this.spotifyService.getCollection(playlist.spotifyUrl);
       playlist2Save = { ...playlist, name: collection.name };
-      this.createPlaylistFolderStructure(playlist2Save.name);
+      if (!collection.tracks.length) {
+        playlist2Save.error = `No track found in "${collection.name}"`;
+      } else {
+        this.createPlaylistFolderStructure(playlist2Save.name);
+      }
     } catch (err) {
       this.logger.error(err);
       playlist2Save = { ...playlist, error: String(err) };
@@ -103,12 +107,16 @@ export class PlaylistService {
     for (const playlist of activePlaylists) {
       let tracks: SpotifyTrack[] = [];
       try {
-        tracks = (await this.spotifyService.getCollection(playlist.spotifyUrl))
-          .tracks;
-        this.createPlaylistFolderStructure(playlist.name);
-        if (playlist.error) {
-          await this.update(playlist.id, { error: null });
+        const collection = await this.spotifyService.getCollection(playlist.spotifyUrl);
+        tracks = collection.tracks;
+        // A playlist that failed at creation has no name yet: take it from Spotify,
+        // otherwise its files would end up in an "untitled" folder
+        const name = playlist.name || collection.name;
+        if (playlist.error || playlist.name !== name) {
+          await this.update(playlist.id, { error: null, name });
+          playlist.name = name;
         }
+        this.createPlaylistFolderStructure(playlist.name);
       } catch (err) {
         this.logger.error(err);
         await this.update(playlist.id, { error: String(err) });

@@ -47,6 +47,8 @@ import { BullModule } from '@nestjs/bullmq';
       useFactory: async (configService: ConfigService) => ({
         defaultJobOptions: {
           removeOnComplete: true,
+          // A failed job kept in Redis would block any retry using the same jobId
+          removeOnFail: true,
         },
         connection: {
           host: configService.get<string>(EnvironmentEnum.REDIS_HOST),

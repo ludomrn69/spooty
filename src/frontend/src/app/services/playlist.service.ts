@@ -85,11 +85,14 @@ export class PlaylistService {
       this.getCompletedTrackCount(id),
       this.getErrorTrackCount(id),
     ]).pipe(map(([playlist, trackCount, completedCount, errorCount]) => {
-      if (playlist?.error || errorCount === trackCount) {
+      if (playlist?.error || (trackCount > 0 && errorCount === trackCount)) {
         return PlaylistStatusEnum.Error;
+      } else if (trackCount === 0) {
+        // Tracks are still being added (or a subscribed playlist is empty for now)
+        return playlist?.active ? PlaylistStatusEnum.Subscribed : PlaylistStatusEnum.InProgress;
       } else if (trackCount === completedCount) {
         return playlist?.active ? PlaylistStatusEnum.Subscribed : PlaylistStatusEnum.Completed;
-      } else if (errorCount > 1) {
+      } else if (errorCount > 0) {
         return PlaylistStatusEnum.Warning;
       }
       return PlaylistStatusEnum.InProgress;

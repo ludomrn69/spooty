@@ -1,6 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { In, Repository } from 'typeorm';
 import { TrackEntity, TrackStatusEnum } from './track.entity';
 import { PlaylistEntity } from '../playlist/playlist.entity';
 import { ConfigService } from '@nestjs/config';
@@ -21,7 +21,7 @@ enum WsTrackOperation {
 
 @WebSocketGateway()
 @Injectable()
-export class TrackService {
+export class TrackService implements OnApplicationBootstrap {
   @WebSocketServer() io: Server;
   private readonly logger = new Logger(TrackService.name);
 
@@ -77,8 +77,52 @@ export class TrackService {
 
   async retry(id: number): Promise<void> {
     const track = await this.get(id);
-    await this.trackSearchQueue.add('', track, { jobId: `id-${id}` });
-    await this.update(id, { ...track, status: TrackStatusEnum.New });
+    if (!track) {
+      return;
+    }
+    // Reset the status first, otherwise it could overwrite the progress of the new job
+    const resetTrack = { ...track, status: TrackStatusEnum.New, error: null };
+    await this.update(id, resetTrack);
+    await this.trackSearchQueue.add('', resetTrack, { jobId: `id-${id}` });
+  }
+
+  /**
+   * The queues live in Redis, which Spooty starts without persistence: tracks that were
+   * waiting or in progress when the app stopped would stay stuck forever. Re-queue them.
+   */
+  onApplicationBootstrap(): void {
+    // Not awaited: the server must start even if Redis is not reachable yet
+    this.resumeUnfinishedTracks().catch((err) =>
+      this.logger.error(`Unable to resume unfinished tracks: ${err}`),
+    );
+  }
+
+  private async resumeUnfinishedTracks(): Promise<void> {
+    const unfinished = await this.getAll(
+      {
+        status: In([
+          TrackStatusEnum.New,
+          TrackStatusEnum.Searching,
+          TrackStatusEnum.Queued,
+          TrackStatusEnum.Downloading,
+        ]),
+      },
+      { playlist: true },
+    );
+    for (const track of unfinished) {
+      if (!track.playlist) {
+        continue;
+      }
+      // jobId deduplication: tracks still queued in a persistent Redis are not added twice
+      const canDownload =
+        track.youtubeUrl &&
+        [TrackStatusEnum.Queued, TrackStatusEnum.Downloading].includes(track.status);
+      const queue = canDownload ? this.trackDownloadQueue : this.trackSearchQueue;
+      await queue.add('', track, { jobId: `id-${track.id}` });
+    }
+    if (unfinished.length) {
+      this.logger.log(`Resumed ${unfinished.length} unfinished track(s)`);
+    }
   }
 
   async findOnYoutube(track: TrackEntity): Promise<void> {

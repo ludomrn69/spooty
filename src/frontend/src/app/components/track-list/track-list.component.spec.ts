@@ -1,5 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-
+import { provideHttpClient } from '@angular/common/http';
+import { provideHttpClientTesting } from '@angular/common/http/testing';
+import { Socket } from 'ngx-socket-io';
 import { TrackListComponent } from './track-list.component';
 
 describe('TrackListComponent', () => {
@@ -8,12 +10,17 @@ describe('TrackListComponent', () => {
 
   beforeEach(async () => {
     await TestBed.configureTestingModule({
-      imports: [TrackListComponent]
-    })
-    .compileComponents();
+      imports: [TrackListComponent],
+      providers: [
+        provideHttpClient(),
+        provideHttpClientTesting(),
+        { provide: Socket, useValue: { on: () => undefined } },
+      ],
+    }).compileComponents();
 
     fixture = TestBed.createComponent(TrackListComponent);
     component = fixture.componentInstance;
+    component.playlistId = 1;
     fixture.detectChanges();
   });
 
