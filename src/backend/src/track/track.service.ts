@@ -10,7 +10,7 @@ import { WebSocketGateway, WebSocketServer } from '@nestjs/websockets';
 import { Server } from 'socket.io';
 import { EnvironmentEnum } from '../environmentEnum';
 import { UtilsService } from '../shared/utils.service';
-import { YoutubeService } from '../shared/youtube.service';
+import { UncertainMatchError, YoutubeService } from '../shared/youtube.service';
 import { SpotifyService } from '../shared/spotify.service';
 import { WorkQueue } from '../shared/work-queue';
 
@@ -176,8 +176,9 @@ export class TrackService implements OnApplicationBootstrap {
       ...track,
       status: TrackStatusEnum.Searching,
     });
+    // Never fails. Kept even when the search does: "download anyway" needs it
+    const details = await this.completeDetails(track);
     try {
-      const details = await this.completeDetails(track);
       const youtubeUrl = await this.youtubeService.findOnYoutubeOne(
         details.artist,
         details.name,
@@ -192,13 +193,38 @@ export class TrackService implements OnApplicationBootstrap {
       await this.update(track.id, updatedTrack);
       this.downloadQueue.add(this.jobKey(updatedTrack), updatedTrack);
     } catch (err) {
-      this.logger.error(err);
+      const doubtful = err instanceof UncertainMatchError;
+      if (doubtful) {
+        this.logger.warn(err.message);
+      } else {
+        this.logger.error(err);
+      }
       await this.update(track.id, {
-        ...track,
+        ...details,
+        // The doubtful video is kept: the user checks it, then may download it anyway
+        youtubeUrl: doubtful ? err.url : details.youtubeUrl,
         error: String(err),
         status: TrackStatusEnum.Error,
       });
     }
+  }
+
+  /**
+   * Downloads the video already found for a track in error: a doubtful result the user
+   * has checked, or a download that failed.
+   */
+  async downloadAnyway(id: number): Promise<void> {
+    const track = await this.get(id);
+    if (!track?.youtubeUrl || track.status !== TrackStatusEnum.Error) {
+      return;
+    }
+    const queuedTrack: SavedTrack = {
+      ...track,
+      status: TrackStatusEnum.Queued,
+      error: null,
+    };
+    await this.update(id, queuedTrack);
+    this.downloadQueue.add(this.jobKey(queuedTrack), queuedTrack);
   }
 
   async downloadFromYoutube(track: SavedTrack): Promise<void> {

@@ -7,3 +7,4 @@
 /data
 /downloads
 src/backend/.env
+.DS_Store

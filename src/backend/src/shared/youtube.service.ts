@@ -8,8 +8,9 @@ import { dirname, join } from 'path';
 import { EnvironmentEnum } from '../environmentEnum';
 import { TrackEntity } from '../track/track.entity';
 import {
+  CandidateChoice,
+  chooseCandidate,
   isSameSong,
-  pickBestCandidate,
   titleMatches,
   VideoDetails,
   YoutubeCandidate,
@@ -26,6 +27,20 @@ const MUSIC_CANDIDATES = 3;
 const NEEDS_ACCOUNT = /sign in to confirm|--cookies/i;
 const SEARCH_TIMEOUT_MS = 2 * 60_000;
 const DOWNLOAD_TIMEOUT_MS = 15 * 60_000;
+
+/**
+ * The best YouTube result may not be the Spotify track (another title, another length, a
+ * live version…): it is not downloaded, the user checks it and decides.
+ */
+export class UncertainMatchError extends Error {
+  constructor(
+    /** The doubtful video, kept for the user to check it */
+    readonly url: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
 
 @Injectable()
 export class YoutubeService implements OnModuleInit {
@@ -70,16 +85,36 @@ export class YoutubeService implements OnModuleInit {
       this.logger.warn(`YouTube Music search failed for "${query}": ${err}`);
     }
     // 2. Otherwise the best YouTube video. YouTube sometimes answers a search with ads
-    // only (seen in November 2026 with "PNL - Naha"): "audio" brings the songs back
+    // only (seen in November 2026 with "PNL - Naha"), or with other songs: "audio"
+    // brings the songs back
+    let doubtful: CandidateChoice | undefined;
     for (const search of [query, `${query} audio`]) {
-      const best = pickBestCandidate(
+      const choice = chooseCandidate(
         await this.search(`ytsearch${SEARCH_RESULTS}:${search}`),
         { artist, name, durationMs },
       );
-      if (best) {
-        this.logger.debug(`Found "${query}" -> ${best.title} (${best.url})`);
-        return best.url;
+      if (!choice) {
+        continue;
       }
+      const { candidate, doubts } = choice;
+      if (!doubts.length) {
+        this.logger.debug(
+          `Found "${query}" -> ${candidate.title} (${candidate.url})`,
+        );
+        return candidate.url;
+      }
+      if (!doubtful || doubts.length < doubtful.doubts.length) {
+        doubtful = choice;
+      }
+    }
+    if (doubtful) {
+      const { candidate, doubts } = doubtful;
+      throw new UncertainMatchError(
+        candidate.url,
+        `Résultat YouTube douteux pour « ${query} » : « ${candidate.title} » ` +
+          `(${doubts.join(', ')}). Écoute-le avec l'icône YouTube, puis ` +
+          `télécharge-le quand même s'il convient.`,
+      );
     }
     throw new Error(`Aucun résultat YouTube pour « ${query} »`);
   }

@@ -1,7 +1,8 @@
 import {
   isSameSong,
   normalize,
-  pickBestCandidate,
+  chooseCandidate,
+  doubtsAbout,
   titleMatches,
   YoutubeCandidate,
 } from './youtube-match';
@@ -78,13 +79,13 @@ describe('youtube-match', () => {
       ),
     ];
 
-    const best = pickBestCandidate(results, {
+    const best = chooseCandidate(results, {
       artist: 'Philippe Katerine',
       name: 'Numéros',
       durationMs: 220400,
     });
 
-    expect(best?.title).toBe('Numéros');
+    expect(best?.candidate.title).toBe('Numéros');
   });
 
   it('avoids live and cover versions unless Spotify asks for them', () => {
@@ -95,18 +96,18 @@ describe('youtube-match', () => {
     ];
 
     expect(
-      pickBestCandidate(results, {
+      chooseCandidate(results, {
         artist: 'Artist',
         name: 'Song',
         durationMs: 200_000,
-      })?.channel,
+      })?.candidate.channel,
     ).toBe('Artist - Topic');
     expect(
-      pickBestCandidate(results, {
+      chooseCandidate(results, {
         artist: 'Artist',
         name: 'Song - Live at Bercy',
         durationMs: 200_000,
-      })?.title,
+      })?.candidate.title,
     ).toBe('Artist - Song (Live at Bercy)');
   });
 
@@ -117,18 +118,83 @@ describe('youtube-match', () => {
     ];
 
     expect(
-      pickBestCandidate(results, {
+      chooseCandidate(results, {
         artist: 'Artist',
         name: 'Song',
         durationMs: 210_000,
-      })?.title,
+      })?.candidate.title,
     ).toBe('Artist - Song (Official Audio)');
   });
 
   it('keeps the first result when nothing is known about the track', () => {
     const results = [video('A', 100), video('B', 100)];
-    expect(pickBestCandidate(results, { artist: 'X', name: 'Y' })?.title).toBe(
-      'A',
-    );
+    expect(
+      chooseCandidate(results, { artist: 'X', name: 'Y' })?.candidate.title,
+    ).toBe('A');
+  });
+
+  describe('doubts', () => {
+    const song = { artist: 'Artist', name: 'Song', durationMs: 210_000 };
+
+    it('has none about the song with its length', () => {
+      expect(doubtsAbout(video('Artist - Song (Audio)', 214), song)).toEqual(
+        [],
+      );
+      // A clip's short intro is fine
+      expect(doubtsAbout(video('Artist - Song (Clip)', 235), song)).toEqual([]);
+      // Spotify's extras are not needed in the title
+      expect(
+        doubtsAbout(video('Song', 210), {
+          ...song,
+          name: 'Song (feat. X) - Remastered 2011',
+        }),
+      ).toEqual([]);
+    });
+
+    it('doubts another song, another length or another version', () => {
+      expect(doubtsAbout(video('Artist - Melodrama', 210), song)).toEqual([
+        'titre différent',
+      ]);
+      expect(doubtsAbout(video('Artist - Song (Clip)', 260), song)).toEqual([
+        'dure 4:20 au lieu de 3:30',
+      ]);
+      expect(doubtsAbout(video('Artist - Song (Live)', 210), song)).toEqual([
+        'version « live »',
+      ]);
+    });
+
+    it('does not judge a name written in another alphabet', () => {
+      expect(
+        doubtsAbout(video('Кино - Группа крови', 285), {
+          artist: 'Кино',
+          name: 'Группа крови',
+          durationMs: 285_000,
+        }),
+      ).toEqual([]);
+    });
+
+    it('prefers a sure result to a better scored doubtful one', () => {
+      const results = [
+        // Official audio of the artist, length right by chance: another song
+        video('Melodrama', 210, 'Artist - Topic', 5_000_000),
+        video('Song (lyrics)', 222, 'Fan', 1000),
+      ];
+      expect(chooseCandidate(results, song)).toEqual({
+        candidate: results[1],
+        doubts: [],
+      });
+    });
+
+    it('gives the best result with its doubts when none is sure', () => {
+      const results = [
+        video('Artist - Song (Official Video)', 260, 'Artist', 9_000_000),
+        video('Artist - Song (Live)', 320, 'Artist', 9_000_000),
+      ];
+      expect(chooseCandidate(results, song)).toEqual({
+        candidate: results[0],
+        doubts: ['dure 4:20 au lieu de 3:30'],
+      });
+      expect(chooseCandidate([], song)).toBeUndefined();
+    });
   });
 });

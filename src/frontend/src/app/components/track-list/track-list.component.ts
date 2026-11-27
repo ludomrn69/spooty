@@ -28,4 +28,8 @@ export class TrackListComponent {
   retry(id: number): void {
     this.service.retry(id);
   }
+
+  downloadAnyway(id: number): void {
+    this.service.downloadAnyway(id);
+  }
 }

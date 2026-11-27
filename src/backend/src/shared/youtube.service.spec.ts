@@ -1,4 +1,4 @@
-import { YoutubeService } from './youtube.service';
+import { UncertainMatchError, YoutubeService } from './youtube.service';
 
 describe('YoutubeService', () => {
   const service = new YoutubeService({ get: () => undefined } as any);
@@ -207,6 +207,52 @@ describe('YoutubeService', () => {
       await expect(
         service.findOnYoutubeOne('PNL', 'Naha', 285626),
       ).resolves.toBe(watch('Fw241mEDV-c'));
+    });
+
+    it('searches again when the first results are doubtful', async () => {
+      const runYtDlp = fakeYtDlp({
+        search: {
+          'PNL - Naha': [
+            { id: 'onizuka0000', title: 'PNL - Onizuka', duration: 286 },
+          ],
+          'PNL - Naha audio': [
+            { id: 'c6cDPLTKttw', title: 'PNL - Naha (Audio)', duration: 286 },
+          ],
+        },
+      });
+
+      await expect(
+        service.findOnYoutubeOne('PNL', 'Naha', 285626),
+      ).resolves.toBe(watch('c6cDPLTKttw'));
+      expect(targets(runYtDlp)).toEqual([
+        `${MUSIC}PNL%20Naha#songs`,
+        'ytsearch8:PNL - Naha',
+        'ytsearch8:PNL - Naha audio',
+      ]);
+    });
+
+    it('does not take a doubtful result: it gives it to the user', async () => {
+      fakeYtDlp({
+        search: {
+          'PNL - Naha': [
+            { id: 'onizuka0000', title: 'PNL - Onizuka', duration: 200 },
+          ],
+          'PNL - Naha audio': [
+            { id: 'nahalive000', title: 'PNL - Naha (Live)', duration: 286 },
+          ],
+        },
+      });
+
+      const error = await service
+        .findOnYoutubeOne('PNL', 'Naha', 285626)
+        .catch((err) => err);
+
+      expect(error).toBeInstanceOf(UncertainMatchError);
+      // The result with the fewest doubts
+      expect(error.url).toBe(watch('nahalive000'));
+      expect(error.message).toContain(
+        'Résultat YouTube douteux pour « PNL - Naha » : « PNL - Naha (Live) » (version « live »)',
+      );
     });
 
     it('fails with the Spotify query when nothing is found', async () => {

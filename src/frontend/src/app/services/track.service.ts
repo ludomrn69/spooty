@@ -59,6 +59,11 @@ export class TrackService {
     this.http.post<void>(`${ENDPOINT}/${id}/retry`, {}).subscribe();
   }
 
+  /** Downloads the YouTube video found for a track in error, once the user checked it */
+  downloadAnyway(id: number): void {
+    this.http.post<void>(`${ENDPOINT}/${id}/download-anyway`, {}).subscribe();
+  }
+
   private initWsConnection(): void {
     this.socket.on(WsTrackOperation.Update, (track: Track) => this.store.update(upsertEntities(track)));
     this.socket.on(WsTrackOperation.Delete, ({id}: {id: number}) => this.store.update(deleteEntities(Number(id))));

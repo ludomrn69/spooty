@@ -4,6 +4,7 @@ import { tmpdir } from 'os';
 import { join } from 'path';
 import { TrackService } from './track.service';
 import { SavedTrack, TrackEntity, TrackStatusEnum } from './track.entity';
+import { UncertainMatchError } from '../shared/youtube.service';
 
 describe('TrackService', () => {
   let service: TrackService;
@@ -84,6 +85,47 @@ describe('TrackService', () => {
     it('does nothing for an unknown track', async () => {
       repository.findOne.mockResolvedValue(null);
       await service.retry(42);
+      expect(calls).toEqual([]);
+    });
+  });
+
+  describe('download anyway', () => {
+    const doubtful = (changes: Partial<TrackEntity> = {}): TrackEntity => ({
+      id: 3,
+      artist: 'A',
+      name: 'T',
+      status: TrackStatusEnum.Error,
+      error: 'Résultat douteux',
+      youtubeUrl: 'https://youtu.be/doubt',
+      playlist,
+      ...changes,
+    });
+
+    it('downloads the video found, without searching again', async () => {
+      repository.findOne.mockResolvedValue(doubtful());
+
+      await service.downloadAnyway(3);
+
+      expect(calls).toEqual(['update', 'download']);
+      expect(downloadQueue.add).toHaveBeenCalledWith(
+        'id-3',
+        expect.objectContaining({
+          status: TrackStatusEnum.Queued,
+          error: null,
+          youtubeUrl: 'https://youtu.be/doubt',
+        }),
+      );
+    });
+
+    it('does nothing without a video, or for a track not in error', async () => {
+      for (const track of [
+        null,
+        doubtful({ youtubeUrl: undefined }),
+        doubtful({ status: TrackStatusEnum.Completed }),
+      ]) {
+        repository.findOne.mockResolvedValue(track);
+        await service.downloadAnyway(3);
+      }
       expect(calls).toEqual([]);
     });
   });
@@ -171,6 +213,27 @@ describe('TrackService', () => {
       expect(downloadQueue.add).toHaveBeenCalledWith(
         'id-7',
         expect.objectContaining({ youtubeUrl: 'https://youtu.be/x' }),
+      );
+    });
+
+    it('keeps a doubtful video and the Spotify details for the user', async () => {
+      repository.findOne.mockResolvedValue(track());
+      spotifyService.getTrackDetails.mockResolvedValue({ album: 'Album' });
+      youtubeService.findOnYoutubeOne.mockRejectedValue(
+        new UncertainMatchError('https://youtu.be/doubt', 'Résultat douteux'),
+      );
+
+      await service.findOnYoutube(track());
+
+      expect(downloadQueue.add).not.toHaveBeenCalled();
+      expect(repository.update).toHaveBeenLastCalledWith(
+        7,
+        expect.objectContaining({
+          status: TrackStatusEnum.Error,
+          error: 'Error: Résultat douteux',
+          youtubeUrl: 'https://youtu.be/doubt',
+          album: 'Album',
+        }),
       );
     });
 

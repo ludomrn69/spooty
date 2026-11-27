@@ -31,7 +31,9 @@ French-speaking Mac users: see [LISEZ-MOI-MAC.md](LISEZ-MOI-MAC.md).
   API no longer lists playlist items without a user login. Spotify's public page only lists
   the first 100 tracks of a playlist: Spooty shows a warning when one may be cut.
 - **YouTube matching**: each result is scored on duration, official/Topic channel and
-  title, and live, cover and remix versions are rejected.
+  title, and live, cover and remix versions are rejected. A doubtful best result (other
+  title, more than 30 s off, unwanted version) is not downloaded: the track shows an
+  error with that video, to check and download anyway from the UI.
 - **Downloads**:
   - parallel downloads;
   - files already on disk are skipped;
@@ -40,8 +42,9 @@ French-speaking Mac users: see [LISEZ-MOI-MAC.md](LISEZ-MOI-MAC.md).
   - copy an album to a USB key from the UI;
   - files are written in album order and macOS `._` files are removed;
   - the key can be ejected from the UI.
-- **Subscriptions**: subscribe to a playlist to download its new tracks every hour. They
-  are numbered after the files already there, so a number is never used twice.
+- **Subscriptions**: subscribe to a playlist to download its new tracks, checked when
+  Spooty starts and then every hour. They are numbered after the files already there,
+  so a number is never used twice.
 - **Interface**: in French.
 
 ## 🚀 Installation

@@ -3,8 +3,8 @@
 Spooty télécharge en MP3 les albums, playlists, titres et artistes Spotify. Il lit les
 informations sur Spotify puis récupère le son sur YouTube.
 
-C'est la version 2.0.11 du Spooty de Filip Gulan (Raiper34), remise en état et améliorée en
-novembre 2026 sur la branche Git `revive`.
+C'est la version 3.0.0, tirée du Spooty 2.0.11 de Filip Gulan (Raiper34), remise en état
+et améliorée en novembre 2026 sur la branche Git `revive`.
 
 ## Installation (une seule fois)
 
@@ -48,12 +48,18 @@ novembre 2026 sur la branche Git `revive`.
   | ----- | ------ |
   | 📂 | Ouvrir le dossier dans le Finder |
   | USB | Copier sur une clé USB |
-  | 🔒 | Suivre la playlist : ses nouveaux morceaux sont téléchargés automatiquement (vérification toutes les heures), et numérotés à la suite des fichiers déjà là |
+  | 🔒 | Suivre la playlist : ses nouveaux morceaux sont téléchargés automatiquement (vérification au lancement de Spooty, puis toutes les heures), et numérotés à la suite des fichiers déjà là |
   | ↻ | Relancer les morceaux en erreur |
   | ✕ | Retirer de la liste (les fichiers restent sur le disque) |
 
 - **Déjà téléchargé** : un morceau déjà présent dans le dossier n'est pas retéléchargé,
   même si tu recolles le même lien.
+- **Résultat YouTube douteux** : quand la meilleure vidéo trouvée n'a pas le bon titre,
+  dure plus de 30 s de plus ou de moins que sur Spotify, ou est une version live, cover,
+  remix…, Spooty ne la télécharge pas. Le morceau passe en **Erreur**, et la raison
+  s'affiche en survolant l'étiquette. Écoute la vidéo avec l'icône YouTube :
+  - si c'est le bon morceau, clique sur **⬇** pour la télécharger quand même ;
+  - sinon, **↻** relance la recherche.
 
 ## Mettre un album sur une clé USB pour la voiture
 
@@ -162,6 +168,7 @@ Sur GitHub, tous ces tests et la compilation tournent à chaque envoi de code
 - 3 morceaux à la fois.
 - Choix de la vidéo YouTube par score : durée, chaîne officielle, versions live, cover et
   remix écartées.
+- Résultat douteux jamais téléchargé en silence : c'est toi qui décides.
 - Pochettes et albums récupérés pour les playlists.
 - Morceaux déjà présents sautés.
 - Reprise automatique après un arrêt.

@@ -1,6 +1,54 @@
 ### Changelog
 
-All notable changes to this project will be documented in this file. Dates are displayed in UTC.
+All notable changes to this project will be documented in this file.
+
+#### 3.0.0
+
+> November 2026: fork revived on the `revive` branch
+
+Breaking:
+
+- Node.js 22.12 or later is required.
+- Redis is no longer used: jobs run in memory, and unfinished tracks resume at startup.
+- Files are named `01 - Artist - Title.mp3`, in Spotify order.
+
+Downloads:
+
+- yt-dlp replaces the abandoned YouTube libraries, and ffmpeg is called directly.
+- YouTube Music is searched first: album audio with the right artist and duration.
+- YouTube results are scored on duration, channel and title. Live, cover and remix
+  versions are rejected.
+- A doubtful best result is no longer downloaded silently. The track shows an error with
+  the video found, to check and download anyway.
+- Spotify Web API (February 2026 changes), with public pages as a fallback. A warning is
+  shown when a playlist may be cut at 100 tracks.
+- Playlists get the album, cover and year of every track.
+- Several tracks are downloaded at once (`DOWNLOAD_CONCURRENCY`), and files already on
+  disk are skipped.
+- Followed playlists are checked at startup, then every hour.
+
+Car radios and USB keys (macOS):
+
+- ID3v2.3 + ID3v1 tags: title, artist, album, album artist, year, track `n/total`, cover.
+- MP3 files at 44.1 kHz.
+- Copy an album to a USB key in album order, without macOS `._` files, then eject it.
+
+Security:
+
+- Listens on `127.0.0.1` by default (`HOST`).
+- Requests from other websites and DNS rebinding are refused (`ALLOWED_HOSTS`).
+- The API only accepts the expected fields, and no action runs on a GET.
+
+Other:
+
+- French interface, double-click launcher (`Spooty.command`), French Mac guide.
+- NestJS 12, Angular 22, TypeScript 6, TypeORM 1 + better-sqlite3, tests under Vitest,
+  CI on GitHub Actions, 0 npm vulnerability.
+- Docker image without secrets in its build context. No published image.
+
+#### Original project (Raiper34/spooty)
+
+Dates are displayed in UTC.
 
 #### [2.0.11](https://github.com/Raiper34/spooty/compare/2.0.10...2.0.11)
 

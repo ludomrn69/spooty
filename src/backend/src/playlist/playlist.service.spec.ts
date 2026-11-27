@@ -264,4 +264,42 @@ describe('PlaylistService', () => {
       warning: null,
     });
   });
+
+  describe('followed playlists check', () => {
+    const settle = () => new Promise((r) => setImmediate(r));
+
+    it('runs at startup, not only after an hour', async () => {
+      repository.find.mockResolvedValue([]);
+
+      service.onApplicationBootstrap();
+      await settle();
+
+      expect(repository.find).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { active: true } }),
+      );
+    });
+
+    it('never runs twice at once', async () => {
+      let answer!: (playlists: PlaylistEntity[]) => void;
+      repository.find.mockReturnValue(new Promise((r) => (answer = r)));
+
+      const first = service.checkActivePlaylists();
+      await service.checkActivePlaylists();
+      answer([]);
+      await first;
+      expect(repository.find).toHaveBeenCalledTimes(1);
+
+      // Once done, the next check runs
+      repository.find.mockResolvedValue([]);
+      await service.checkActivePlaylists();
+      expect(repository.find).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not crash the app when the database fails', async () => {
+      repository.find.mockRejectedValue(new Error('down'));
+      expect(() => service.onApplicationBootstrap()).not.toThrow();
+      await settle();
+      await expect(service.checkActivePlaylists()).resolves.toBeUndefined();
+    });
+  });
 });

@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  OnApplicationBootstrap,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { FindOptionsWhere, Repository } from 'typeorm';
@@ -38,11 +39,13 @@ enum WsPlaylistOperation {
 
 @WebSocketGateway()
 @Injectable()
-export class PlaylistService {
+export class PlaylistService implements OnApplicationBootstrap {
   @WebSocketServer() io: Server;
   private readonly logger = new Logger(PlaylistService.name);
   /** Playlists being copied to a USB key */
   private readonly copying = new Set<number>();
+  /** The followed playlists are being checked */
+  private checking = false;
 
   constructor(
     @InjectRepository(PlaylistEntity)
@@ -194,8 +197,32 @@ export class PlaylistService {
     }
   }
 
+  /**
+   * Spooty often runs only for a while (double-click, then the window is closed): the
+   * followed playlists are checked at startup, not only after an hour.
+   */
+  onApplicationBootstrap(): void {
+    // Not awaited: the server must start even if Spotify does not answer
+    void this.checkActivePlaylists();
+  }
+
   @Interval(3_600_000)
   async checkActivePlaylists(): Promise<void> {
+    // The startup check may still be running when the hourly one starts
+    if (this.checking) {
+      return;
+    }
+    this.checking = true;
+    try {
+      await this.checkEachActivePlaylist();
+    } catch (err) {
+      this.logger.error(`Unable to check the followed playlists: ${err}`);
+    } finally {
+      this.checking = false;
+    }
+  }
+
+  private async checkEachActivePlaylist(): Promise<void> {
     const activePlaylists = await this.findAll({}, { active: true });
     for (const playlist of activePlaylists) {
       let tracks: SpotifyTrack[] = [];

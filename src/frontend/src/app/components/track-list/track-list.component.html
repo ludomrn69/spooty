@@ -14,7 +14,7 @@
       }
       @if (track.youtubeUrl) {
         <a [href]="track.youtubeUrl" target="_blank" class="has-text-danger is-color-black"
-           title="Vidéo YouTube utilisée pour ce morceau">
+           [title]="track.status === trackStatuses.Error ? 'Vidéo YouTube trouvée pour ce morceau : écoute-la pour vérifier' : 'Vidéo YouTube utilisée pour ce morceau'">
           <i class="fa-brands fa-youtube"></i>
         </a>&nbsp;
       }
@@ -26,7 +26,10 @@
     </div>
     <div>
       @if (track.status === trackStatuses.Error) {
-        <i class="fa-solid fa-repeat hover-icon" title="Réessayer" (click)="retry(track.id)"></i>&nbsp;
+        @if (track.youtubeUrl) {
+          <i class="fa-solid fa-circle-down hover-icon" title="Télécharger quand même la vidéo YouTube trouvée (vérifie-la d'abord avec l'icône YouTube)" (click)="downloadAnyway(track.id)"></i>&nbsp;
+        }
+        <i class="fa-solid fa-repeat hover-icon" title="Chercher à nouveau sur YouTube" (click)="retry(track.id)"></i>&nbsp;
       }
       <i class="fa-solid fa-xmark hover-icon" title="Retirer de la liste" (click)="delete(track.id)"></i>&nbsp;
       @switch (track.status) {

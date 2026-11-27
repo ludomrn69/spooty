@@ -149,18 +149,70 @@ export function scoreCandidate(
   return score;
 }
 
-export function pickBestCandidate(
+/**
+ * Largest gap between the durations on Spotify and on YouTube that is still the same
+ * song: a clip's short intro fits, another song or a long clip does not
+ */
+const MAX_DURATION_GAP_S = 30;
+
+/** Why a YouTube result may not be the Spotify track: empty when it surely is */
+export function doubtsAbout(
+  candidate: YoutubeCandidate,
+  wanted: WantedTrack,
+): string[] {
+  const doubts: string[] = [];
+  const title = normalize(candidate.title);
+  const core = coreName(wanted.name);
+  // Empty for a name in another alphabet (normalize() keeps a-z only): no comparing it
+  if (core && !containsWords(title, core)) {
+    doubts.push('titre différent');
+  }
+  if (wanted.durationMs && candidate.duration) {
+    const expected = wanted.durationMs / 1000;
+    if (Math.abs(candidate.duration - expected) > MAX_DURATION_GAP_S) {
+      doubts.push(
+        `dure ${formatDuration(candidate.duration)} au lieu de ${formatDuration(expected)}`,
+      );
+    }
+  }
+  const spotifyName = normalize(wanted.name);
+  const version = UNWANTED_VERSIONS.find(
+    (word) => containsWords(title, word) && !containsWords(spotifyName, word),
+  );
+  if (version) {
+    doubts.push(`version « ${version} »`);
+  }
+  return doubts;
+}
+
+export interface CandidateChoice {
+  candidate: YoutubeCandidate;
+  /** Why it may not be the Spotify track: empty when it surely is */
+  doubts: string[];
+}
+
+/**
+ * The best scored result that is surely the Spotify track. Failing that, the best scored
+ * result with the doubts about it, for the user to decide. Undefined without results.
+ */
+export function chooseCandidate(
   candidates: YoutubeCandidate[],
   wanted: WantedTrack,
-): YoutubeCandidate | undefined {
-  let best: YoutubeCandidate | undefined;
-  let bestScore = -Infinity;
-  candidates.forEach((candidate, index) => {
-    const score = scoreCandidate(candidate, wanted, index);
-    if (score > bestScore) {
-      best = candidate;
-      bestScore = score;
-    }
-  });
-  return best;
+): CandidateChoice | undefined {
+  const ranked = candidates
+    .map((candidate, index) => ({
+      candidate,
+      score: scoreCandidate(candidate, wanted, index),
+      doubts: doubtsAbout(candidate, wanted),
+    }))
+    // Stable sort: on a tie, YouTube's order wins
+    .sort((a, b) => b.score - a.score);
+  const chosen = ranked.find((r) => !r.doubts.length) ?? ranked[0];
+  return chosen && { candidate: chosen.candidate, doubts: chosen.doubts };
+}
+
+/** 215.4 -> "3:35" */
+function formatDuration(seconds: number): string {
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
 }

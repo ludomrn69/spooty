@@ -60,4 +60,11 @@ export class TrackController {
   retry(@Param('id', ParseIntPipe) id: number): Promise<void> {
     return this.service.retry(id);
   }
+
+  /** The YouTube result looked doubtful: the user has checked it */
+  @Post(':id/download-anyway')
+  @HttpCode(204)
+  downloadAnyway(@Param('id', ParseIntPipe) id: number): Promise<void> {
+    return this.service.downloadAnyway(id);
+  }
 }

@@ -56,6 +56,15 @@ describe('TrackService', () => {
     http.verify();
   });
 
+  it('downloads the video found for a track with a POST', () => {
+    const http = TestBed.inject(HttpTestingController);
+    service.downloadAnyway(5);
+    const req = http.expectOne('/api/track/5/download-anyway');
+    expect(req.request.method).toBe('POST');
+    req.flush(null);
+    http.verify();
+  });
+
   it('should remove a deleted track even when the server sends its id as a string', async () => {
     handlers['trackNew']({ track: track(5), playlistId: 1 });
     handlers['trackNew']({ track: track(6), playlistId: 1 });
