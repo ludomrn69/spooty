@@ -27,6 +27,11 @@ if (( ${#missing} )); then
   echo "   Installe-les avec :  brew install node@22 yt-dlp ffmpeg"
   pause_and_exit
 fi
+if ! node -e 'const [a,b]=process.versions.node.split(".").map(Number);process.exit(a>22||(a===22&&b>=12)?0:1)'; then
+  echo "❌ Spooty a besoin de Node.js 22.12 ou plus récent (installé : $(node -v))."
+  echo "   Mets-le à jour avec :  brew upgrade node@22"
+  pause_and_exit
+fi
 
 # 2. La configuration
 if [[ ! -f src/backend/.env ]]; then

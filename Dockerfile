@@ -11,9 +11,10 @@ RUN apt-get update \
  && pip3 install --no-cache-dir --break-system-packages "yt-dlp[default]" \
  && apt-get purge -y python3-pip && apt-get autoremove -y && rm -rf /var/lib/apt/lists/*
 COPY --from=builder /spooty/dist .
-COPY --from=builder /spooty/src ./src
-COPY --from=builder /spooty/package.json ./package.json
-COPY --from=builder /spooty/package-lock.json ./package-lock.json
+# Only the manifests are needed to install the production dependencies
+COPY --from=builder /spooty/package.json /spooty/package-lock.json ./
+COPY --from=builder /spooty/src/backend/package.json ./src/backend/package.json
+COPY --from=builder /spooty/src/frontend/package.json ./src/frontend/package.json
 COPY --from=builder /spooty/src/backend/.env.docker ./.env
 RUN npm ci --omit=dev && rm -rf src package.json package-lock.json
 EXPOSE 3000

@@ -1,0 +1,9 @@
+# Never send secrets, local data or local builds to the Docker build
+.git
+**/node_modules
+dist
+data
+downloads
+**/.env
+**/.angular
+*.command
