@@ -28,7 +28,9 @@ export class PlaylistController {
     if (typeof body?.spotifyUrl !== 'string' || !body.spotifyUrl.trim()) {
       throw new BadRequestException('spotifyUrl is required');
     }
-    await this.service.create({ spotifyUrl: body.spotifyUrl.trim() } as PlaylistEntity);
+    await this.service.create({
+      spotifyUrl: body.spotifyUrl.trim(),
+    } as PlaylistEntity);
   }
 
   @Put(':id')

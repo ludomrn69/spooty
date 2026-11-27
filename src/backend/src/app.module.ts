@@ -18,7 +18,7 @@ import { EnvironmentEnum } from './environmentEnum';
     TypeOrmModule.forRootAsync({
       imports: [ConfigModule],
       useFactory: async (configService: ConfigService) => ({
-        type: 'sqlite',
+        type: 'better-sqlite3',
         database: resolve(
           __dirname,
           configService.get<string>(EnvironmentEnum.DB_PATH),
@@ -36,7 +36,8 @@ import { EnvironmentEnum } from './environmentEnum';
             __dirname,
             configService.get<string>(EnvironmentEnum.FE_PATH),
           ),
-          exclude: ['/api/(.*)'],
+          // Express 5 syntax: named wildcard
+          exclude: ['/api/{*splat}'],
         },
       ],
       inject: [ConfigService],

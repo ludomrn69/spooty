@@ -40,14 +40,20 @@ export class TrackService implements OnApplicationBootstrap {
     private readonly youtubeService: YoutubeService,
     private readonly spotifyService: SpotifyService,
   ) {
-    const configured = Number(this.configService.get<string>(EnvironmentEnum.DOWNLOAD_CONCURRENCY));
+    const configured = Number(
+      this.configService.get<string>(EnvironmentEnum.DOWNLOAD_CONCURRENCY),
+    );
     const downloadConcurrency =
-      Number.isInteger(configured) && configured > 0 ? configured : DEFAULT_DOWNLOAD_CONCURRENCY;
+      Number.isInteger(configured) && configured > 0
+        ? configured
+        : DEFAULT_DOWNLOAD_CONCURRENCY;
     this.searchQueue = new WorkQueue('search', SEARCH_CONCURRENCY, (track) =>
       this.findOnYoutube(track),
     );
-    this.downloadQueue = new WorkQueue('download', downloadConcurrency, (track) =>
-      this.downloadFromYoutube(track),
+    this.downloadQueue = new WorkQueue(
+      'download',
+      downloadConcurrency,
+      (track) => this.downloadFromYoutube(track),
     );
   }
 
@@ -63,7 +69,10 @@ export class TrackService implements OnApplicationBootstrap {
   }
 
   get(id: number): Promise<TrackEntity | null> {
-    return this.repository.findOne({ where: { id }, relations: ['playlist'] });
+    return this.repository.findOne({
+      where: { id },
+      relations: { playlist: true },
+    });
   }
 
   async remove(id: number): Promise<void> {
@@ -131,7 +140,9 @@ export class TrackService implements OnApplicationBootstrap {
       }
       const canDownload =
         track.youtubeUrl &&
-        [TrackStatusEnum.Queued, TrackStatusEnum.Downloading].includes(track.status);
+        [TrackStatusEnum.Queued, TrackStatusEnum.Downloading].includes(
+          track.status,
+        );
       const queue = canDownload ? this.downloadQueue : this.searchQueue;
       queue.add(this.jobKey(track), track);
       resumed++;
@@ -147,7 +158,11 @@ export class TrackService implements OnApplicationBootstrap {
     }
     // Already downloaded (same album added again, playlist removed then added back…)
     if (track.playlist && this.isDownloaded(track)) {
-      await this.update(track.id, { ...track, status: TrackStatusEnum.Completed, error: null });
+      await this.update(track.id, {
+        ...track,
+        status: TrackStatusEnum.Completed,
+        error: null,
+      });
       return;
     }
     await this.update(track.id, {
@@ -184,7 +199,11 @@ export class TrackService implements OnApplicationBootstrap {
       return;
     }
     if (track.playlist && this.isDownloaded(track)) {
-      await this.update(track.id, { ...track, status: TrackStatusEnum.Completed, error: null });
+      await this.update(track.id, {
+        ...track,
+        status: TrackStatusEnum.Completed,
+        error: null,
+      });
       return;
     }
     await this.update(track.id, {
@@ -215,12 +234,15 @@ export class TrackService implements OnApplicationBootstrap {
    * fetch them for this track. Never fails: the track is downloaded anyway.
    */
   private async completeDetails(track: TrackEntity): Promise<TrackEntity> {
-    const missing = !track.album || !track.albumArtist || !track.coverUrl || !track.year;
+    const missing =
+      !track.album || !track.albumArtist || !track.coverUrl || !track.year;
     if (!missing || !track.spotifyUrl) {
       return track;
     }
     try {
-      const details = await this.spotifyService.getTrackDetails(track.spotifyUrl);
+      const details = await this.spotifyService.getTrackDetails(
+        track.spotifyUrl,
+      );
       // Keep what we already have: name and artist must match the file name
       const completed: TrackEntity = {
         ...track,
@@ -232,7 +254,9 @@ export class TrackService implements OnApplicationBootstrap {
       };
       return completed;
     } catch (err) {
-      this.logger.warn(`Unable to complete the details of "${track.artist} - ${track.name}": ${err}`);
+      this.logger.warn(
+        `Unable to complete the details of "${track.artist} - ${track.name}": ${err}`,
+      );
       return track;
     }
   }
@@ -245,8 +269,11 @@ export class TrackService implements OnApplicationBootstrap {
     // Tracks created before the numbering have no stored file name
     const baseName =
       track.fileName ??
-      this.utilsService.stripFileIllegalChars(`${track.artist} - ${track.name}`);
-    const format = this.configService.get<string>(EnvironmentEnum.FORMAT) || 'mp3';
+      this.utilsService.stripFileIllegalChars(
+        `${track.artist} - ${track.name}`,
+      );
+    const format =
+      this.configService.get<string>(EnvironmentEnum.FORMAT) || 'mp3';
     return `${baseName}.${format}`;
   }
 

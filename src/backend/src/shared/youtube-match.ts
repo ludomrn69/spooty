@@ -34,7 +34,13 @@ const UNWANTED_VERSIONS = [
   'piano version',
 ];
 /** Video clips often add an intro, an outro or sound effects to the song */
-const VIDEO_VERSIONS = ['clip officiel', 'official video', 'music video', 'official music video', 'videoclip'];
+const VIDEO_VERSIONS = [
+  'clip officiel',
+  'official video',
+  'music video',
+  'official music video',
+  'videoclip',
+];
 const AUDIO_VERSIONS = ['official audio', 'audio officiel', 'audio'];
 
 /** Lower case, without accents nor punctuation, single spaces */
@@ -53,14 +59,21 @@ function containsWords(haystack: string, needle: string): boolean {
 
 /** "Song (feat. X) - Remastered 2011" -> "song" */
 function coreName(name: string): string {
-  return normalize(name.split(' - ')[0].replace(/\(.*?\)|\[.*?\]/g, ' ')) || normalize(name);
+  return (
+    normalize(name.split(' - ')[0].replace(/\(.*?\)|\[.*?\]/g, ' ')) ||
+    normalize(name)
+  );
 }
 
 /**
  * Scores a YouTube search result: the closer to the Spotify track, the higher.
  * The duration weighs the most, then an official channel, the title and the version.
  */
-export function scoreCandidate(candidate: YoutubeCandidate, wanted: WantedTrack, index = 0): number {
+export function scoreCandidate(
+  candidate: YoutubeCandidate,
+  wanted: WantedTrack,
+  index = 0,
+): number {
   const title = normalize(candidate.title);
   const channel = normalize(candidate.channel);
   const spotifyName = normalize(wanted.name);
@@ -81,11 +94,16 @@ export function scoreCandidate(candidate: YoutubeCandidate, wanted: WantedTrack,
 
   if (containsWords(title, coreName(wanted.name))) score += 15;
   // "Song - Live at Bercy" on Spotify: the matching version must win
-  if (spotifyName !== coreName(wanted.name) && containsWords(title, spotifyName)) score += 10;
+  if (
+    spotifyName !== coreName(wanted.name) &&
+    containsWords(title, spotifyName)
+  )
+    score += 10;
   if (artists.some((a) => containsWords(title, a))) score += 5;
 
   for (const word of UNWANTED_VERSIONS) {
-    if (containsWords(title, word) && !containsWords(spotifyName, word)) score -= 30;
+    if (containsWords(title, word) && !containsWords(spotifyName, word))
+      score -= 30;
   }
   if (VIDEO_VERSIONS.some((v) => containsWords(title, v))) score -= 5;
   else if (AUDIO_VERSIONS.some((v) => containsWords(title, v))) score += 10;

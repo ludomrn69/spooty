@@ -126,17 +126,32 @@ export class PlaylistService {
       throw new BadRequestException('Aucun morceau téléchargé à copier');
     }
     if (this.copying.has(id)) {
-      throw new ConflictException('Une copie de cette playlist est déjà en cours');
+      throw new ConflictException(
+        'Une copie de cette playlist est déjà en cours',
+      );
     }
     this.copying.add(id);
     this.usbService
       .copyFolder(folder, volumePath, (progress) =>
-        this.io.emit(WsPlaylistOperation.UsbCopyProgress, { playlistId: id, ...progress }),
+        this.io.emit(WsPlaylistOperation.UsbCopyProgress, {
+          playlistId: id,
+          ...progress,
+        }),
       )
-      .then((result) => this.io.emit(WsPlaylistOperation.UsbCopyDone, { playlistId: id, ...result }))
+      .then((result) =>
+        this.io.emit(WsPlaylistOperation.UsbCopyDone, {
+          playlistId: id,
+          ...result,
+        }),
+      )
       .catch((err) => {
-        this.logger.error(`Copy of playlist ${id} to ${volumePath} failed: ${err}`);
-        this.io.emit(WsPlaylistOperation.UsbCopyDone, { playlistId: id, error: err.message ?? String(err) });
+        this.logger.error(
+          `Copy of playlist ${id} to ${volumePath} failed: ${err}`,
+        );
+        this.io.emit(WsPlaylistOperation.UsbCopyDone, {
+          playlistId: id,
+          error: err.message ?? String(err),
+        });
       })
       .finally(() => this.copying.delete(id));
   }
@@ -159,7 +174,9 @@ export class PlaylistService {
     for (const playlist of activePlaylists) {
       let tracks: SpotifyTrack[] = [];
       try {
-        const collection = await this.spotifyService.getCollection(playlist.spotifyUrl);
+        const collection = await this.spotifyService.getCollection(
+          playlist.spotifyUrl,
+        );
         tracks = collection.tracks;
         // A playlist that failed at creation has no name yet: take it from Spotify,
         // otherwise its files would end up in an "untitled" folder
@@ -177,7 +194,7 @@ export class PlaylistService {
       const existing = await this.trackService.getAllByPlaylist(playlist.id);
       const known = new Set<string>();
       existing.forEach((t) => {
-        t.spotifyUrl && known.add(t.spotifyUrl);
+        if (t.spotifyUrl) known.add(t.spotifyUrl);
         known.add(this.trackKey(t));
       });
       for (const [index, track] of tracks.entries()) {
@@ -187,7 +204,9 @@ export class PlaylistService {
         ) {
           continue;
         }
-        this.logger.log(`New track in "${playlist.name}": ${track.artist} - ${track.name}`);
+        this.logger.log(
+          `New track in "${playlist.name}": ${track.artist} - ${track.name}`,
+        );
         await this.trackService.create(
           this.toTrackEntity(track, index + 1, tracks.length),
           playlist,
@@ -196,7 +215,11 @@ export class PlaylistService {
     }
   }
 
-  private toTrackEntity(track: SpotifyTrack, position: number, total: number): TrackEntity {
+  private toTrackEntity(
+    track: SpotifyTrack,
+    position: number,
+    total: number,
+  ): TrackEntity {
     return {
       artist: track.artist,
       name: track.name,

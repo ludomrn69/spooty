@@ -5,7 +5,6 @@ import { promisify } from 'util';
 import * as fs from 'fs';
 import { tmpdir } from 'os';
 import { dirname, join } from 'path';
-import * as ffmpeg from 'fluent-ffmpeg';
 import { EnvironmentEnum } from '../environmentEnum';
 import { TrackEntity } from '../track/track.entity';
 import { pickBestCandidate, YoutubeCandidate } from './youtube-match';
@@ -33,12 +32,18 @@ export class YoutubeService implements OnModuleInit {
     try {
       await execFileAsync('ffmpeg', ['-version']);
     } catch {
-      this.logger.error('ffmpeg not found. Install it (macOS: brew install ffmpeg).');
+      this.logger.error(
+        'ffmpeg not found. Install it (macOS: brew install ffmpeg).',
+      );
     }
   }
 
   /** Searches YouTube and returns the best matching video URL. */
-  async findOnYoutubeOne(artist: string, name: string, durationMs?: number): Promise<string> {
+  async findOnYoutubeOne(
+    artist: string,
+    name: string,
+    durationMs?: number,
+  ): Promise<string> {
     const query = `${artist} - ${name}`;
     this.logger.debug(`Searching "${query}" on YT`);
     const { stdout } = await this.runYtDlp([
@@ -53,7 +58,9 @@ export class YoutubeService implements OnModuleInit {
       .map((line) => JSON.parse(line))
       .filter((e) => e.id && e.live_status !== 'is_live')
       .map((e) => ({
-        url: e.url?.startsWith('http') ? e.url : `https://www.youtube.com/watch?v=${e.id}`,
+        url: e.url?.startsWith('http')
+          ? e.url
+          : `https://www.youtube.com/watch?v=${e.id}`,
         title: e.title,
         duration: e.duration ?? undefined,
         channel: e.channel ?? e.uploader ?? undefined,
@@ -69,8 +76,11 @@ export class YoutubeService implements OnModuleInit {
 
   /** Downloads the audio of a YouTube video, converts it and tags it into `filePath`. */
   async downloadAndFormat(track: TrackEntity, filePath: string): Promise<void> {
-    this.logger.debug(`Downloading ${track.artist} - ${track.name} (${track.youtubeUrl})`);
-    const format = this.configService.get<string>(EnvironmentEnum.FORMAT) || 'mp3';
+    this.logger.debug(
+      `Downloading ${track.artist} - ${track.name} (${track.youtubeUrl})`,
+    );
+    const format =
+      this.configService.get<string>(EnvironmentEnum.FORMAT) || 'mp3';
     const workDir = await fs.promises.mkdtemp(join(tmpdir(), 'spooty-'));
     // Unique per track: the same album added twice must not write into the same file
     const tmpFile = `${filePath}.${track.id ?? process.pid}.part`;
@@ -80,26 +90,38 @@ export class YoutubeService implements OnModuleInit {
       // 1. yt-dlp downloads the best audio stream into a temporary folder
       const { stdout } = await this.runYtDlp(
         [
-          '-f', 'bestaudio/best',
+          '-f',
+          'bestaudio/best',
           '--no-playlist',
-          '-o', join(workDir, 'source.%(ext)s'),
-          '--print', 'after_move:filepath',
-          '--', track.youtubeUrl,
+          '-o',
+          join(workDir, 'source.%(ext)s'),
+          '--print',
+          'after_move:filepath',
+          '--',
+          track.youtubeUrl,
         ],
         DOWNLOAD_TIMEOUT_MS,
       );
       const printed = stdout.trim().split('\n').pop();
-      const source = printed && fs.existsSync(printed)
-        ? printed
-        : (await fs.promises.readdir(workDir)).map((f) => join(workDir, f))[0];
+      const source =
+        printed && fs.existsSync(printed)
+          ? printed
+          : (await fs.promises.readdir(workDir)).map((f) =>
+              join(workDir, f),
+            )[0];
       if (!source) {
         throw new Error("yt-dlp n'a produit aucun fichier");
       }
       // 2. ffmpeg converts it, adds tags and the cover
-      const cover = format === 'mp3' ? await this.fetchCover(track.coverUrl, workDir) : undefined;
+      const cover =
+        format === 'mp3'
+          ? await this.fetchCover(track.coverUrl, workDir)
+          : undefined;
       await this.convert(source, tmpFile, track, format, cover);
       await fs.promises.rename(tmpFile, filePath);
-      this.logger.debug(`Downloaded ${track.artist} - ${track.name} to ${filePath}`);
+      this.logger.debug(
+        `Downloaded ${track.artist} - ${track.name} to ${filePath}`,
+      );
     } catch (err) {
       await fs.promises.rm(tmpFile, { force: true });
       throw err;
@@ -108,44 +130,55 @@ export class YoutubeService implements OnModuleInit {
     }
   }
 
-  private convert(
+  /** Converts `source` into `target`, with the tags and the cover (mp3 only). */
+  private async convert(
     source: string,
     target: string,
     track: TrackEntity,
     format: string,
     cover?: string,
   ): Promise<void> {
-    const bitrate = this.configService.get<string>(EnvironmentEnum.AUDIO_BITRATE);
-    return new Promise<void>((resolve, reject) => {
-      const command = ffmpeg(source);
-      const options = [
-        '-map_metadata', '-1',
-        ...this.metadataOptions(track),
-      ];
-      if (format === 'mp3') {
-        // ID3v2.4 (ffmpeg's default) is unreadable by many car radios: write v2.3,
-        // plus an ID3v1 tag for the oldest ones
-        options.push('-id3v2_version', '3', '-write_id3v1', '1');
-      }
-      if (cover) {
-        command.input(cover);
-        options.push(
-          '-map', '0:a', '-map', '1:v', '-c:v', 'copy',
-          '-metadata:s:v', 'title=Album cover', '-metadata:s:v', 'comment=Cover (front)',
-        );
-      } else {
-        options.push('-map', '0:a');
-      }
-      if (bitrate) command.audioBitrate(bitrate);
-      command
-        // Spread on purpose: with a single array, fluent-ffmpeg splits values
-        // containing exactly one space ("title=Café Matinal") into two args.
-        .outputOptions(...options)
-        .format(format)
-        .on('error', (err) => reject(err))
-        .on('end', () => resolve())
-        .save(target);
-    });
+    const bitrate = this.configService
+      .get<string>(EnvironmentEnum.AUDIO_BITRATE)
+      ?.trim();
+    // Arguments are passed one by one (no shell): titles with spaces, quotes or
+    // accents need no escaping
+    const args = ['-y', '-nostdin', '-loglevel', 'error', '-i', source];
+    if (cover) args.push('-i', cover);
+    args.push('-map_metadata', '-1', ...this.metadataOptions(track));
+    if (format === 'mp3') {
+      // ID3v2.4 (ffmpeg's default) is unreadable by many car radios: write v2.3,
+      // plus an ID3v1 tag for the oldest ones
+      args.push('-id3v2_version', '3', '-write_id3v1', '1');
+    }
+    if (cover) {
+      args.push(
+        '-map',
+        '0:a',
+        '-map',
+        '1:v',
+        '-c:v',
+        'copy',
+        '-metadata:s:v',
+        'title=Album cover',
+        '-metadata:s:v',
+        'comment=Cover (front)',
+      );
+    } else {
+      args.push('-map', '0:a');
+    }
+    if (bitrate) args.push('-b:a', bitrate);
+    args.push('-f', format, target);
+    try {
+      await execFileAsync('ffmpeg', args, {
+        maxBuffer: 10 * 1024 * 1024,
+        timeout: DOWNLOAD_TIMEOUT_MS,
+      });
+    } catch (err: any) {
+      throw new Error(
+        `ffmpeg failed: ${this.lastLines(err.stderr || err.message)}`,
+      );
+    }
   }
 
   /** ffmpeg options writing the tags: title, artist, album, album artist, year, "3/14" */
@@ -159,11 +192,15 @@ export class YoutubeService implements OnModuleInit {
       [
         'track',
         track.trackNumber &&
-          (track.trackTotal ? `${track.trackNumber}/${track.trackTotal}` : track.trackNumber),
+          (track.trackTotal
+            ? `${track.trackNumber}/${track.trackTotal}`
+            : track.trackNumber),
       ],
     ];
     return tags
-      .filter(([, value]) => value !== undefined && value !== null && value !== '')
+      .filter(
+        ([, value]) => value !== undefined && value !== null && value !== '',
+      )
       .flatMap(([key, value]) => ['-metadata', `${key}=${value}`]);
   }
 
@@ -172,23 +209,38 @@ export class YoutubeService implements OnModuleInit {
     timeout = SEARCH_TIMEOUT_MS,
   ): Promise<{ stdout: string; stderr: string }> {
     try {
-      return await execFileAsync(this.ytDlpPath(), [...this.baseArgs(), ...args], {
-        maxBuffer: 20 * 1024 * 1024,
-        timeout,
-      });
+      return await execFileAsync(
+        this.ytDlpPath(),
+        [...this.baseArgs(), ...args],
+        {
+          maxBuffer: 20 * 1024 * 1024,
+          timeout,
+        },
+      );
     } catch (err: any) {
-      throw new Error(`yt-dlp failed: ${this.lastLines(err.stderr || err.message)}`);
+      throw new Error(
+        `yt-dlp failed: ${this.lastLines(err.stderr || err.message)}`,
+      );
     }
   }
 
   private baseArgs(): string[] {
-    const get = (key: EnvironmentEnum) => this.configService.get<string>(key)?.trim();
+    const get = (key: EnvironmentEnum) =>
+      this.configService.get<string>(key)?.trim();
     const args = ['--no-warnings', '--no-progress'];
     // YouTube needs a JavaScript runtime: reuse the Node.js running this app by default
-    const runtimes = get(EnvironmentEnum.YT_DLP_JS_RUNTIMES) || `node:${process.execPath}`;
-    runtimes.split(',').filter(Boolean).forEach((r) => args.push('--js-runtimes', r.trim()));
-    const remote = get(EnvironmentEnum.YT_DLP_REMOTE_COMPONENTS) ?? 'ejs:github';
-    remote.split(',').filter(Boolean).forEach((c) => args.push('--remote-components', c.trim()));
+    const runtimes =
+      get(EnvironmentEnum.YT_DLP_JS_RUNTIMES) || `node:${process.execPath}`;
+    runtimes
+      .split(',')
+      .filter(Boolean)
+      .forEach((r) => args.push('--js-runtimes', r.trim()));
+    const remote =
+      get(EnvironmentEnum.YT_DLP_REMOTE_COMPONENTS) ?? 'ejs:github';
+    remote
+      .split(',')
+      .filter(Boolean)
+      .forEach((c) => args.push('--remote-components', c.trim()));
     const cookiesFile = get(EnvironmentEnum.YT_COOKIES_FILE);
     if (cookiesFile) args.push('--cookies', cookiesFile);
     const cookiesBrowser = get(EnvironmentEnum.YT_COOKIES_FROM_BROWSER);
@@ -197,10 +249,16 @@ export class YoutubeService implements OnModuleInit {
   }
 
   private ytDlpPath(): string {
-    return this.configService.get<string>(EnvironmentEnum.YT_DLP_PATH)?.trim() || 'yt-dlp';
+    return (
+      this.configService.get<string>(EnvironmentEnum.YT_DLP_PATH)?.trim() ||
+      'yt-dlp'
+    );
   }
 
-  private async fetchCover(url: string | undefined, dir: string): Promise<string | undefined> {
+  private async fetchCover(
+    url: string | undefined,
+    dir: string,
+  ): Promise<string | undefined> {
     if (!url) return undefined;
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(10_000) });
@@ -216,6 +274,10 @@ export class YoutubeService implements OnModuleInit {
   }
 
   private lastLines(text: string, count = 3): string {
-    return String(text ?? '').trim().split('\n').slice(-count).join(' | ');
+    return String(text ?? '')
+      .trim()
+      .split('\n')
+      .slice(-count)
+      .join(' | ');
   }
 }

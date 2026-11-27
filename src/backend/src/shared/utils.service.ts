@@ -27,7 +27,9 @@ export class UtilsService {
   ): string {
     const width = Math.max(2, String(total).length);
     const number = String(position).padStart(width, '0');
-    return this.stripFileIllegalChars(`${number} - ${track.artist} - ${track.name}`);
+    return this.stripFileIllegalChars(
+      `${number} - ${track.artist} - ${track.name}`,
+    );
   }
 
   stripFileIllegalChars(text: string): string {

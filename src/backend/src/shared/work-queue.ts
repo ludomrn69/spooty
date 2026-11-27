@@ -22,7 +22,9 @@ export class WorkQueue<T> {
   ) {
     this.logger = new Logger(`WorkQueue:${name}`);
     if (!Number.isInteger(concurrency) || concurrency < 1) {
-      throw new Error(`Invalid concurrency for queue "${name}": ${concurrency}`);
+      throw new Error(
+        `Invalid concurrency for queue "${name}": ${concurrency}`,
+      );
     }
   }
 
@@ -59,7 +61,9 @@ export class WorkQueue<T> {
       this.running++;
       Promise.resolve()
         .then(() => this.worker(job.data))
-        .catch((err) => this.logger.error(`Job ${job.key} failed: ${err?.stack ?? err}`))
+        .catch((err) =>
+          this.logger.error(`Job ${job.key} failed: ${err?.stack ?? err}`),
+        )
         .finally(() => {
           this.running--;
           this.keys.delete(job.key);

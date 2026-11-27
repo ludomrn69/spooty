@@ -15,20 +15,31 @@ describe('YoutubeService', () => {
         trackTotal: 14,
       }),
     ).toEqual([
-      '-metadata', 'title=Etres humains',
-      '-metadata', 'artist=Philippe Katerine, Angèle',
-      '-metadata', 'album=Robots Après Tout',
-      '-metadata', 'album_artist=Philippe Katerine',
-      '-metadata', 'date=2005',
-      '-metadata', 'track=1/14',
+      '-metadata',
+      'title=Etres humains',
+      '-metadata',
+      'artist=Philippe Katerine, Angèle',
+      '-metadata',
+      'album=Robots Après Tout',
+      '-metadata',
+      'album_artist=Philippe Katerine',
+      '-metadata',
+      'date=2005',
+      '-metadata',
+      'track=1/14',
     ]);
   });
 
   it('skips the tags it does not know', () => {
-    expect(service.metadataOptions({ artist: 'A', name: 'T', trackNumber: 3 })).toEqual([
-      '-metadata', 'title=T',
-      '-metadata', 'artist=A',
-      '-metadata', 'track=3',
+    expect(
+      service.metadataOptions({ artist: 'A', name: 'T', trackNumber: 3 }),
+    ).toEqual([
+      '-metadata',
+      'title=T',
+      '-metadata',
+      'artist=A',
+      '-metadata',
+      'track=3',
     ]);
   });
 });

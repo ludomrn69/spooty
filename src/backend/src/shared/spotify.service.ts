@@ -3,7 +3,6 @@ import { ConfigService } from '@nestjs/config';
 import { EnvironmentEnum } from '../environmentEnum';
 
 // Fallback without credentials: parses public Spotify embed pages.
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const spotifyUrlInfo = require('spotify-url-info')(
   (input: string, init?: RequestInit) => fetch(input, init),
 );
@@ -80,14 +79,21 @@ export class SpotifyService {
     }
     if (this.hasCredentials()) {
       try {
-        const track = await this.apiGet(`/tracks/${ref.id}`, this.marketParam());
+        const track = await this.apiGet(
+          `/tracks/${ref.id}`,
+          this.marketParam(),
+        );
         return this.mapApiTrack(track, track.album);
       } catch (err) {
-        this.logger.warn(`Spotify API failed for track ${ref.id} (${err}), using the embed page`);
+        this.logger.warn(
+          `Spotify API failed for track ${ref.id} (${err}), using the embed page`,
+        );
       }
     }
     // The embed page has the cover and the release date, but not the album name
-    const data = await spotifyUrlInfo.getData(`https://open.spotify.com/track/${ref.id}`);
+    const data = await spotifyUrlInfo.getData(
+      `https://open.spotify.com/track/${ref.id}`,
+    );
     const images = data?.visualIdentity?.image ?? data?.coverArt?.sources ?? [];
     const cover = [...images].sort(
       (a, b) => (b.maxWidth ?? b.width ?? 0) - (a.maxWidth ?? a.width ?? 0),
@@ -103,7 +109,10 @@ export class SpotifyService {
     let url = (input ?? '').trim();
     // Short share links (spotify.link / spotify.app.link) redirect to open.spotify.com
     if (/^https?:\/\/(spotify\.link|spotify\.app\.link)\//i.test(url)) {
-      const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(10_000) });
+      const res = await fetch(url, {
+        redirect: 'follow',
+        signal: AbortSignal.timeout(10_000),
+      });
       url = res.url;
     }
     const match =
@@ -143,7 +152,11 @@ export class SpotifyService {
   private async apiTrack(id: string): Promise<SpotifyCollection> {
     const track = await this.apiGet(`/tracks/${id}`, this.marketParam());
     const mapped = this.mapApiTrack(track, track.album);
-    return { name: `${mapped.artist} - ${mapped.name}`, type: 'track', tracks: [mapped] };
+    return {
+      name: `${mapped.artist} - ${mapped.name}`,
+      type: 'track',
+      tracks: [mapped],
+    };
   }
 
   private async apiAlbum(id: string): Promise<SpotifyCollection> {
@@ -161,21 +174,34 @@ export class SpotifyService {
 
   private async apiPlaylist(id: string): Promise<SpotifyCollection> {
     const playlist = await this.apiGet(`/playlists/${id}`, { fields: 'name' });
-    const params = { limit: '50', additional_types: 'track', ...this.marketParam() };
+    const params = {
+      limit: '50',
+      additional_types: 'track',
+      ...this.marketParam(),
+    };
     let entries: any[];
     try {
       // Endpoint introduced by the February 2026 Web API changes
-      entries = await this.apiPaginate(this.buildUrl(`/playlists/${id}/items`, params));
+      entries = await this.apiPaginate(
+        this.buildUrl(`/playlists/${id}/items`, params),
+      );
     } catch (err) {
-      if (!(err instanceof SpotifyApiError) || ![403, 404].includes(err.status)) {
+      if (
+        !(err instanceof SpotifyApiError) ||
+        ![403, 404].includes(err.status)
+      ) {
         throw err;
       }
       // Older apps (extended quota) may still use the legacy endpoint
-      entries = await this.apiPaginate(this.buildUrl(`/playlists/${id}/tracks`, params));
+      entries = await this.apiPaginate(
+        this.buildUrl(`/playlists/${id}/tracks`, params),
+      );
     }
     const tracks = entries
       .map((entry) => entry?.item ?? entry?.track)
-      .filter((t) => t && (t.type === undefined || t.type === 'track') && !t.is_local)
+      .filter(
+        (t) => t && (t.type === undefined || t.type === 'track') && !t.is_local,
+      )
       .map((t) => this.mapApiTrack(t, t.album));
     return { name: playlist.name, type: 'playlist', tracks };
   }
@@ -190,18 +216,27 @@ export class SpotifyService {
       }),
     );
     const max = Number(
-      this.configService.get<string>(EnvironmentEnum.SPOTIFY_ARTIST_MAX_RELEASES) || 10,
+      this.configService.get<string>(
+        EnvironmentEnum.SPOTIFY_ARTIST_MAX_RELEASES,
+      ) || 10,
     );
     const latest = releases
       .filter(Boolean)
-      .sort((a, b) => String(b.release_date).localeCompare(String(a.release_date)))
+      .sort((a, b) =>
+        String(b.release_date).localeCompare(String(a.release_date)),
+      )
       .slice(0, max);
     const tracks: SpotifyTrack[] = [];
     for (const release of latest) {
       const items = await this.apiPaginate(
-        this.buildUrl(`/albums/${release.id}/tracks`, { limit: '50', ...this.marketParam() }),
+        this.buildUrl(`/albums/${release.id}/tracks`, {
+          limit: '50',
+          ...this.marketParam(),
+        }),
       );
-      tracks.push(...items.filter(Boolean).map((t) => this.mapApiTrack(t, release)));
+      tracks.push(
+        ...items.filter(Boolean).map((t) => this.mapApiTrack(t, release)),
+      );
     }
     return { name: artist.name, type: 'artist', tracks };
   }
@@ -213,7 +248,9 @@ export class SpotifyService {
       album: album?.name,
       albumArtist: this.joinArtists(album?.artists) || undefined,
       year: this.parseYear(album?.release_date),
-      spotifyUrl: track.external_urls?.spotify ?? (track.id ? `https://open.spotify.com/track/${track.id}` : undefined),
+      spotifyUrl:
+        track.external_urls?.spotify ??
+        (track.id ? `https://open.spotify.com/track/${track.id}` : undefined),
       durationMs: track.duration_ms,
       coverUrl: this.biggestImage(album?.images),
     };
@@ -230,8 +267,14 @@ export class SpotifyService {
     return items;
   }
 
-  private async apiGet(pathOrUrl: string, params?: Record<string, string>, retry = 0): Promise<any> {
-    const url = pathOrUrl.startsWith('http') ? pathOrUrl : this.buildUrl(pathOrUrl, params);
+  private async apiGet(
+    pathOrUrl: string,
+    params?: Record<string, string>,
+    retry = 0,
+  ): Promise<any> {
+    const url = pathOrUrl.startsWith('http')
+      ? pathOrUrl
+      : this.buildUrl(pathOrUrl, params);
     const res = await fetch(url, {
       headers: { Authorization: `Bearer ${await this.getToken()}` },
       signal: AbortSignal.timeout(20_000),
@@ -247,7 +290,10 @@ export class SpotifyService {
     }
     if (!res.ok) {
       const body = (await res.text()).slice(0, 300);
-      throw new SpotifyApiError(res.status, `Spotify API ${res.status} on ${new URL(url).pathname}: ${body}`);
+      throw new SpotifyApiError(
+        res.status,
+        `Spotify API ${res.status} on ${new URL(url).pathname}: ${body}`,
+      );
     }
     return res.json();
   }
@@ -256,8 +302,12 @@ export class SpotifyService {
     if (this.token && this.token.expiresAt > Date.now() + 60_000) {
       return this.token.value;
     }
-    const id = this.configService.get<string>(EnvironmentEnum.SPOTIFY_CLIENT_ID);
-    const secret = this.configService.get<string>(EnvironmentEnum.SPOTIFY_CLIENT_SECRET);
+    const id = this.configService.get<string>(
+      EnvironmentEnum.SPOTIFY_CLIENT_ID,
+    );
+    const secret = this.configService.get<string>(
+      EnvironmentEnum.SPOTIFY_CLIENT_SECRET,
+    );
     const res = await fetch(TOKEN_URL, {
       method: 'POST',
       headers: {
@@ -268,10 +318,16 @@ export class SpotifyService {
       signal: AbortSignal.timeout(15_000),
     });
     if (!res.ok) {
-      throw new SpotifyApiError(res.status, `Spotify token request failed (${res.status}): ${(await res.text()).slice(0, 200)}`);
+      throw new SpotifyApiError(
+        res.status,
+        `Spotify token request failed (${res.status}): ${(await res.text()).slice(0, 200)}`,
+      );
     }
     const data = await res.json();
-    this.token = { value: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 };
+    this.token = {
+      value: data.access_token,
+      expiresAt: Date.now() + data.expires_in * 1000,
+    };
     return this.token.value;
   }
 
@@ -282,7 +338,9 @@ export class SpotifyService {
   }
 
   private marketParam(): Record<string, string> {
-    const market = this.configService.get<string>(EnvironmentEnum.SPOTIFY_MARKET);
+    const market = this.configService.get<string>(
+      EnvironmentEnum.SPOTIFY_MARKET,
+    );
     return market ? { market } : {};
   }
 
@@ -297,20 +355,27 @@ export class SpotifyService {
       artist: t.artist,
       album: ref.type === 'album' ? preview?.title : undefined,
       albumArtist: ref.type === 'album' ? preview?.artist : undefined,
-      spotifyUrl: t.uri ? `https://open.spotify.com/track/${String(t.uri).split(':').pop()}` : undefined,
+      spotifyUrl: t.uri
+        ? `https://open.spotify.com/track/${String(t.uri).split(':').pop()}`
+        : undefined,
       durationMs: t.duration,
       coverUrl: isAlbumLike ? preview?.image : undefined,
     }));
     let name = preview?.title ?? ref.id;
-    if (ref.type === 'album' && preview?.artist) name = `${preview.artist} - ${name}`;
-    if (ref.type === 'track' && mapped[0]) name = `${mapped[0].artist} - ${mapped[0].name}`;
+    if (ref.type === 'album' && preview?.artist)
+      name = `${preview.artist} - ${name}`;
+    if (ref.type === 'track' && mapped[0])
+      name = `${mapped[0].artist} - ${mapped[0].name}`;
     return { name, type: ref.type, tracks: mapped };
   }
 
   // ------------------------------------------------------------------ utils
 
   private joinArtists(artists: { name: string }[] = []): string {
-    return artists.map((a) => a.name).filter(Boolean).join(', ');
+    return artists
+      .map((a) => a.name)
+      .filter(Boolean)
+      .join(', ');
   }
 
   /** "2005-01-01", "2005-01" or "2005" -> 2005 */
@@ -321,12 +386,18 @@ export class SpotifyService {
 
   /** Spotify serves each cover in 64, 300 and 640 px: ask for the 640 px one */
   private biggestCoverVariant(url?: string): string | undefined {
-    const id = url?.match(/\/image\/ab67616d0000(?:1e02|4851|b273)([0-9a-f]+)$/)?.[1];
+    const id = url?.match(
+      /\/image\/ab67616d0000(?:1e02|4851|b273)([0-9a-f]+)$/,
+    )?.[1];
     return id ? `https://i.scdn.co/image/ab67616d0000b273${id}` : url;
   }
 
-  private biggestImage(images: { url: string; width?: number }[] = []): string | undefined {
-    return [...(images ?? [])].sort((a, b) => (b.width ?? 0) - (a.width ?? 0))[0]?.url;
+  private biggestImage(
+    images: { url: string; width?: number }[] = [],
+  ): string | undefined {
+    return [...(images ?? [])].sort(
+      (a, b) => (b.width ?? 0) - (a.width ?? 0),
+    )[0]?.url;
   }
 
   private dedupe(tracks: SpotifyTrack[]): SpotifyTrack[] {

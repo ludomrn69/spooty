@@ -1,4 +1,11 @@
-import { BadRequestException, Body, Controller, Get, HttpCode, Post } from '@nestjs/common';
+import {
+  BadRequestException,
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Post,
+} from '@nestjs/common';
 import { UsbService, UsbVolume } from './usb.service';
 
 @Controller('usb')
@@ -7,7 +14,10 @@ export class UsbController {
 
   @Get('volumes')
   async volumes(): Promise<{ supported: boolean; volumes: UsbVolume[] }> {
-    return { supported: this.usbService.isSupported(), volumes: await this.usbService.listVolumes() };
+    return {
+      supported: this.usbService.isSupported(),
+      volumes: await this.usbService.listVolumes(),
+    };
   }
 
   @Post('eject')

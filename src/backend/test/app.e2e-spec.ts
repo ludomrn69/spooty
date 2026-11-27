@@ -1,6 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication } from '@nestjs/common';
-import * as request from 'supertest';
+import request from 'supertest';
 import { mkdtempSync, rmSync } from 'fs';
 import { tmpdir } from 'os';
 import { join } from 'path';
@@ -11,7 +11,6 @@ process.env.DB_PATH = join(workDir, 'db.sqlite');
 process.env.DOWNLOADS_PATH = join(workDir, 'downloads');
 process.env.FE_PATH = workDir;
 
-// eslint-disable-next-line @typescript-eslint/no-var-requires
 const { AppModule } = require('./../src/app.module');
 
 describe('Spooty (e2e)', () => {
@@ -33,19 +32,31 @@ describe('Spooty (e2e)', () => {
   });
 
   it('answers on /api', () => {
-    return request(app.getHttpServer()).get('/api').expect(200).expect('ONLINE');
+    return request(app.getHttpServer())
+      .get('/api')
+      .expect(200)
+      .expect('ONLINE');
   });
 
   it('starts with no playlist', () => {
-    return request(app.getHttpServer()).get('/api/playlist').expect(200).expect([]);
+    return request(app.getHttpServer())
+      .get('/api/playlist')
+      .expect(200)
+      .expect([]);
   });
 
   it('only accepts a Spotify URL when adding a playlist', () => {
-    return request(app.getHttpServer()).post('/api/playlist').send({ name: 'x' }).expect(400);
+    return request(app.getHttpServer())
+      .post('/api/playlist')
+      .send({ name: 'x' })
+      .expect(400);
   });
 
   it('only accepts the subscription flag when updating a playlist', () => {
-    return request(app.getHttpServer()).put('/api/playlist/1').send({ name: '../x' }).expect(400);
+    return request(app.getHttpServer())
+      .put('/api/playlist/1')
+      .send({ name: '../x' })
+      .expect(400);
   });
 
   it('refuses to copy to a folder that is not a USB key', () => {

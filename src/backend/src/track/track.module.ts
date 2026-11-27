@@ -7,7 +7,11 @@ import { ConfigModule } from '@nestjs/config';
 import { SharedModule } from '../shared/shared.module';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([TrackEntity]), ConfigModule, SharedModule],
+  imports: [
+    TypeOrmModule.forFeature([TrackEntity]),
+    ConfigModule,
+    SharedModule,
+  ],
   providers: [TrackService],
   controllers: [TrackController],
   exports: [TrackService],

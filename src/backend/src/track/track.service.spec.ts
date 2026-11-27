@@ -9,7 +9,10 @@ describe('TrackService', () => {
   let repository: { [k: string]: jest.Mock };
   let searchQueue: { add: jest.Mock };
   let downloadQueue: { add: jest.Mock };
-  let youtubeService: { findOnYoutubeOne: jest.Mock; downloadAndFormat: jest.Mock };
+  let youtubeService: {
+    findOnYoutubeOne: jest.Mock;
+    downloadAndFormat: jest.Mock;
+  };
   let spotifyService: { getTrackDetails: jest.Mock };
   let folder: string;
   let calls: string[];
@@ -39,8 +42,12 @@ describe('TrackService', () => {
       youtubeService as any,
       spotifyService as any,
     );
-    searchQueue = { add: jest.fn().mockImplementation(() => calls.push('search')) };
-    downloadQueue = { add: jest.fn().mockImplementation(() => calls.push('download')) };
+    searchQueue = {
+      add: jest.fn().mockImplementation(() => calls.push('search')),
+    };
+    downloadQueue = {
+      add: jest.fn().mockImplementation(() => calls.push('download')),
+    };
     (service as any).searchQueue = searchQueue;
     (service as any).downloadQueue = downloadQueue;
     service.io = { emit: jest.fn() } as any;
@@ -51,7 +58,12 @@ describe('TrackService', () => {
   describe('retry', () => {
     it('resets the track before queueing it again', async () => {
       const track: TrackEntity = {
-        id: 3, artist: 'A', name: 'T', status: TrackStatusEnum.Error, error: 'boom', playlist,
+        id: 3,
+        artist: 'A',
+        name: 'T',
+        status: TrackStatusEnum.Error,
+        error: 'boom',
+        playlist,
       };
       repository.findOne.mockResolvedValue(track);
 
@@ -77,11 +89,19 @@ describe('TrackService', () => {
 
   describe('file name', () => {
     it('uses the numbered name fixed at creation', () => {
-      expect(service.getTrackFileName({ artist: 'A', name: 'T', fileName: '03 - A - T' })).toBe('03 - A - T.mp3');
+      expect(
+        service.getTrackFileName({
+          artist: 'A',
+          name: 'T',
+          fileName: '03 - A - T',
+        }),
+      ).toBe('03 - A - T.mp3');
     });
 
     it('keeps the old name for tracks created before the numbering', () => {
-      expect(service.getTrackFileName({ artist: 'A', name: 'T' })).toBe('A - T.mp3');
+      expect(service.getTrackFileName({ artist: 'A', name: 'T' })).toBe(
+        'A - T.mp3',
+      );
     });
   });
 
@@ -122,7 +142,11 @@ describe('TrackService', () => {
 
       await service.findOnYoutube(track());
 
-      expect(youtubeService.findOnYoutubeOne).toHaveBeenCalledWith('A', 'T', 1000);
+      expect(youtubeService.findOnYoutubeOne).toHaveBeenCalledWith(
+        'A',
+        'T',
+        1000,
+      );
       const queued = downloadQueue.add.mock.calls[0][1];
       // Name kept: it is part of the file name
       expect(queued).toEqual(
@@ -152,25 +176,60 @@ describe('TrackService', () => {
     it('never writes the playlist relation through update()', async () => {
       repository.findOne.mockResolvedValue(track());
       await service.findOnYoutube(track());
-      repository.update.mock.calls.forEach(([, columns]) => expect(columns.playlist).toBeUndefined());
+      repository.update.mock.calls.forEach(([, columns]) =>
+        expect(columns.playlist).toBeUndefined(),
+      );
     });
   });
 
   describe('resume on startup', () => {
     it('re-queues unfinished tracks in the right queue, oldest first', async () => {
       repository.find.mockResolvedValue([
-        { id: 2, artist: 'A', name: 'searching', status: TrackStatusEnum.Searching, playlist },
-        { id: 1, artist: 'A', name: 'new', status: TrackStatusEnum.New, playlist },
-        { id: 3, artist: 'A', name: 'queued', status: TrackStatusEnum.Queued, youtubeUrl: 'yt', playlist },
-        { id: 4, artist: 'A', name: 'downloading', status: TrackStatusEnum.Downloading, youtubeUrl: 'yt', playlist },
-        { id: 5, artist: 'A', name: 'queued without url', status: TrackStatusEnum.Queued, playlist },
+        {
+          id: 2,
+          artist: 'A',
+          name: 'searching',
+          status: TrackStatusEnum.Searching,
+          playlist,
+        },
+        {
+          id: 1,
+          artist: 'A',
+          name: 'new',
+          status: TrackStatusEnum.New,
+          playlist,
+        },
+        {
+          id: 3,
+          artist: 'A',
+          name: 'queued',
+          status: TrackStatusEnum.Queued,
+          youtubeUrl: 'yt',
+          playlist,
+        },
+        {
+          id: 4,
+          artist: 'A',
+          name: 'downloading',
+          status: TrackStatusEnum.Downloading,
+          youtubeUrl: 'yt',
+          playlist,
+        },
+        {
+          id: 5,
+          artist: 'A',
+          name: 'queued without url',
+          status: TrackStatusEnum.Queued,
+          playlist,
+        },
         { id: 6, artist: 'A', name: 'orphan', status: TrackStatusEnum.New },
       ]);
 
       service.onApplicationBootstrap();
       await new Promise((r) => setImmediate(r));
 
-      const keys = (queue: { add: jest.Mock }) => queue.add.mock.calls.map((c) => c[0]);
+      const keys = (queue: { add: jest.Mock }) =>
+        queue.add.mock.calls.map((c) => c[0]);
       expect(keys(searchQueue)).toEqual(['id-1', 'id-2', 'id-5']);
       expect(keys(downloadQueue)).toEqual(['id-3', 'id-4']);
     });

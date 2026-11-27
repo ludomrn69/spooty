@@ -61,19 +61,30 @@ export class UsbService {
       try {
         // The startup disk is a symlink to "/"
         if ((await fs.promises.realpath(path)) === '/') continue;
-        const { stdout } = await execFileAsync('diskutil', ['info', '-plist', path], {
-          timeout: 15_000,
-        });
+        const { stdout } = await execFileAsync(
+          'diskutil',
+          ['info', '-plist', path],
+          {
+            timeout: 15_000,
+          },
+        );
         const info = parsePlist(stdout);
-        const external = info.Internal === false || info.Ejectable === true || info.RemovableMedia === true;
+        const external =
+          info.Internal === false ||
+          info.Ejectable === true ||
+          info.RemovableMedia === true;
         if (!external || info.WritableVolume === false) continue;
         const filesystem = String(info.FilesystemType ?? '').toLowerCase();
         volumes.push({
           path,
           name: String(info.VolumeName ?? name),
           filesystem,
-          filesystemName: String(info.FilesystemUserVisibleName ?? info.FilesystemName ?? filesystem),
-          freeBytes: num(info.FreeSpace ?? info.APFSContainerFree ?? info.VolumeFreeSpace),
+          filesystemName: String(
+            info.FilesystemUserVisibleName ?? info.FilesystemName ?? filesystem,
+          ),
+          freeBytes: num(
+            info.FreeSpace ?? info.APFSContainerFree ?? info.VolumeFreeSpace,
+          ),
           totalBytes: num(info.TotalSize ?? info.Size),
           carFriendly: filesystem === 'msdos',
         });
@@ -95,8 +106,13 @@ export class UsbService {
     onProgress: (progress: CopyProgress) => void = () => undefined,
   ): Promise<CopyResult> {
     const volume = await this.findVolume(volumePath);
-    const files = (await fs.promises.readdir(sourceFolder, { withFileTypes: true }))
-      .filter((f) => f.isFile() && !f.name.startsWith('.') && !f.name.endsWith('.part'))
+    const files = (
+      await fs.promises.readdir(sourceFolder, { withFileTypes: true })
+    )
+      .filter(
+        (f) =>
+          f.isFile() && !f.name.startsWith('.') && !f.name.endsWith('.part'),
+      )
       .map((f) => f.name)
       .sort((a, b) => a.localeCompare(b, 'fr', { numeric: true }));
     if (!files.length) {
@@ -109,7 +125,9 @@ export class UsbService {
     let skippedFiles = 0;
     for (const name of files) {
       const { size } = await fs.promises.stat(join(sourceFolder, name));
-      const existing = await fs.promises.stat(join(destination, name)).catch(() => undefined);
+      const existing = await fs.promises
+        .stat(join(destination, name))
+        .catch(() => undefined);
       if (existing?.size === size) {
         skippedFiles++;
       } else {
@@ -124,7 +142,12 @@ export class UsbService {
       );
     }
 
-    const progress: CopyProgress = { copiedFiles: 0, totalFiles: toCopy.length, copiedBytes: 0, totalBytes };
+    const progress: CopyProgress = {
+      copiedFiles: 0,
+      totalFiles: toCopy.length,
+      copiedBytes: 0,
+      totalBytes,
+    };
     onProgress({ ...progress });
     for (const { name, size } of toCopy) {
       const target = join(destination, name);
@@ -132,7 +155,10 @@ export class UsbService {
         // Written straight under its final name: on FAT32, renaming a temporary file moves
         // its directory entry and the car radio would no longer play the album in order.
         // A plain stream copy also carries no Mac metadata.
-        await pipeline(fs.createReadStream(join(sourceFolder, name)), fs.createWriteStream(target));
+        await pipeline(
+          fs.createReadStream(join(sourceFolder, name)),
+          fs.createWriteStream(target),
+        );
       } catch (err) {
         await fs.promises.rm(target, { force: true });
         throw err;
@@ -142,14 +168,18 @@ export class UsbService {
       onProgress({ ...progress });
     }
     await this.cleanMacFiles(volume.path, destination);
-    this.logger.log(`Copied ${toCopy.length} file(s) to ${destination} (${skippedFiles} already there)`);
+    this.logger.log(
+      `Copied ${toCopy.length} file(s) to ${destination} (${skippedFiles} already there)`,
+    );
     return { destination, copiedFiles: toCopy.length, skippedFiles };
   }
 
   async eject(volumePath: string): Promise<void> {
     const volume = await this.findVolume(volumePath);
     try {
-      await execFileAsync('diskutil', ['eject', volume.path], { timeout: 60_000 });
+      await execFileAsync('diskutil', ['eject', volume.path], {
+        timeout: 60_000,
+      });
     } catch (err: any) {
       throw new BadRequestException(
         `Impossible d'éjecter « ${volume.name} » : ${String(err.stderr || err.message).trim()}`,
@@ -161,18 +191,28 @@ export class UsbService {
   async openFolder(path: string): Promise<void> {
     await fs.promises.mkdir(path, { recursive: true });
     const command =
-      process.platform === 'darwin' ? 'open' : process.platform === 'win32' ? 'explorer' : 'xdg-open';
+      process.platform === 'darwin'
+        ? 'open'
+        : process.platform === 'win32'
+          ? 'explorer'
+          : 'xdg-open';
     await execFileAsync(command, [path], { timeout: 15_000 });
   }
 
   /** Only volumes listed by listVolumes() can be written to or ejected. */
   private async findVolume(volumePath: string): Promise<UsbVolume> {
     if (!this.isSupported()) {
-      throw new BadRequestException('La copie sur clé USB ne fonctionne que sur Mac');
+      throw new BadRequestException(
+        'La copie sur clé USB ne fonctionne que sur Mac',
+      );
     }
-    const volume = (await this.listVolumes()).find((v) => v.path === volumePath);
+    const volume = (await this.listVolumes()).find(
+      (v) => v.path === volumePath,
+    );
     if (!volume) {
-      throw new BadRequestException(`Clé USB introuvable : ${volumePath}. Est-elle toujours branchée ?`);
+      throw new BadRequestException(
+        `Clé USB introuvable : ${volumePath}. Est-elle toujours branchée ?`,
+      );
     }
     return volume;
   }
@@ -181,19 +221,26 @@ export class UsbService {
    * macOS writes its metadata as "._name" files on FAT keys, and some car radios show them
    * as broken tracks: remove those of the copied files and of the folder itself.
    */
-  private async cleanMacFiles(volumePath: string, folder: string): Promise<void> {
+  private async cleanMacFiles(
+    volumePath: string,
+    folder: string,
+  ): Promise<void> {
     try {
       await execFileAsync('dot_clean', ['-m', folder], { timeout: 60_000 });
     } catch (err) {
       this.logger.warn(`dot_clean failed on ${folder}: ${err}`);
     }
     // The "._" file of the folder sits next to it, at the root of the key
-    await fs.promises.rm(join(volumePath, `._${basename(folder)}`), { force: true });
+    await fs.promises.rm(join(volumePath, `._${basename(folder)}`), {
+      force: true,
+    });
   }
 }
 
 function num(value: unknown): number | undefined {
-  return typeof value === 'number' && Number.isFinite(value) ? value : undefined;
+  return typeof value === 'number' && Number.isFinite(value)
+    ? value
+    : undefined;
 }
 
 export function formatBytes(bytes: number): string {
@@ -202,7 +249,9 @@ export function formatBytes(bytes: number): string {
 }
 
 /** Reads the top-level keys of a flat XML property list (output of diskutil -plist). */
-export function parsePlist(xml: string): Record<string, string | number | boolean> {
+export function parsePlist(
+  xml: string,
+): Record<string, string | number | boolean> {
   const result: Record<string, string | number | boolean> = {};
   const dict = xml.slice(xml.indexOf('<dict>') + 6);
   const pattern =

@@ -1,6 +1,15 @@
-import { normalize, pickBestCandidate, YoutubeCandidate } from './youtube-match';
+import {
+  normalize,
+  pickBestCandidate,
+  YoutubeCandidate,
+} from './youtube-match';
 
-const video = (title: string, duration: number, channel = 'Someone', viewCount = 1000): YoutubeCandidate => ({
+const video = (
+  title: string,
+  duration: number,
+  channel = 'Someone',
+  viewCount = 1000,
+): YoutubeCandidate => ({
   url: `https://www.youtube.com/watch?v=${title}`,
   title,
   duration,
@@ -19,7 +28,12 @@ describe('youtube-match', () => {
       video('Le poulet N°728120/Philippe Katerine', 152, 'OddvanSpeck', 378021),
       video('Katerine - Numéros', 219, 'Dankaha', 24444),
       video('Numéros', 221, 'Philippe Katerine', 18527),
-      video('Philippe Katerine - Nu (Clip Officiel)', 209, 'Philippe Katerine', 1603421),
+      video(
+        'Philippe Katerine - Nu (Clip Officiel)',
+        209,
+        'Philippe Katerine',
+        1603421,
+      ),
     ];
 
     const best = pickBestCandidate(results, {
@@ -38,12 +52,19 @@ describe('youtube-match', () => {
       video('Artist - Song', 199, 'Artist - Topic', 2000),
     ];
 
-    expect(pickBestCandidate(results, { artist: 'Artist', name: 'Song', durationMs: 200_000 })?.channel).toBe(
-      'Artist - Topic',
-    );
     expect(
-      pickBestCandidate(results, { artist: 'Artist', name: 'Song - Live at Bercy', durationMs: 200_000 })
-        ?.title,
+      pickBestCandidate(results, {
+        artist: 'Artist',
+        name: 'Song',
+        durationMs: 200_000,
+      })?.channel,
+    ).toBe('Artist - Topic');
+    expect(
+      pickBestCandidate(results, {
+        artist: 'Artist',
+        name: 'Song - Live at Bercy',
+        durationMs: 200_000,
+      })?.title,
     ).toBe('Artist - Song (Live at Bercy)');
   });
 
@@ -53,13 +74,19 @@ describe('youtube-match', () => {
       video('Artist - Song (Official Audio)', 210, 'Artist', 100_000),
     ];
 
-    expect(pickBestCandidate(results, { artist: 'Artist', name: 'Song', durationMs: 210_000 })?.title).toBe(
-      'Artist - Song (Official Audio)',
-    );
+    expect(
+      pickBestCandidate(results, {
+        artist: 'Artist',
+        name: 'Song',
+        durationMs: 210_000,
+      })?.title,
+    ).toBe('Artist - Song (Official Audio)');
   });
 
   it('keeps the first result when nothing is known about the track', () => {
     const results = [video('A', 100), video('B', 100)];
-    expect(pickBestCandidate(results, { artist: 'X', name: 'Y' })?.title).toBe('A');
+    expect(pickBestCandidate(results, { artist: 'X', name: 'Y' })?.title).toBe(
+      'A',
+    );
   });
 });
