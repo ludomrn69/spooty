@@ -1,36 +1,42 @@
-<a class="panel-block is-flex is-justify-content-space-between" *ngFor="let track of tracks$ | async">
-  <div>
-    <span><span *ngIf="track.trackNumber" class="has-text-grey">{{ track.trackNumber }}.&nbsp;</span>{{ track.artist }} - {{ track.name }}</span>&nbsp;
-    <a *ngIf="track.spotifyUrl"
-       [href]="track.spotifyUrl"
-       target="_blank"
-       class="has-text-primary margin-left" title="Écouter sur Spotify">
-      <i class="fa-brands fa-spotify"></i>
-    </a>&nbsp;
-    <a *ngIf="track.youtubeUrl"
-       [href]="track.youtubeUrl"
-       target="_blank"
-       class="has-text-danger is-color-black" title="Vidéo YouTube utilisée pour ce morceau">
-      <i class="fa-brands fa-youtube"></i>
-    </a>&nbsp;
-    <a *ngIf="track.status === trackStatuses.Completed"
-       href="api/track/download/{{track.id}}"
-       class="has-text-info"
-       title="Télécharger le fichier"
-       download>
-      <i class="fa-solid fa-download"></i>
-    </a>
-  </div>
-  <div>
-    <i *ngIf="track.status === trackStatuses.Error" class="fa-solid fa-repeat hover-icon" title="Réessayer" (click)="retry(track.id)"></i>&nbsp;
-    <i class="fa-solid fa-xmark hover-icon" title="Retirer de la liste" (click)="delete(track.id)"></i>&nbsp;
-    <ng-container [ngSwitch]="track.status">
-      <span *ngSwitchCase="trackStatuses.New" class="tag is-info">En attente</span>
-      <span *ngSwitchCase="trackStatuses.Searching" class="tag is-warning">Recherche…</span>
-      <span *ngSwitchCase="trackStatuses.Queued" class="tag is-warning">Trouvé</span>
-      <span *ngSwitchCase="trackStatuses.Downloading" class="tag is-warning">Téléchargement…</span>
-      <span *ngSwitchCase="trackStatuses.Completed" class="tag is-success">Terminé</span>
-      <span *ngSwitchCase="trackStatuses.Error" class="tag is-danger" [title]="track.error">Erreur</span>
-    </ng-container>
-  </div>
-</a>
+@for (track of tracks$ | async; track track.id) {
+  <a class="panel-block is-flex is-justify-content-space-between">
+    <div>
+      <span>
+        @if (track.trackNumber) {
+          <span class="has-text-grey">{{ track.trackNumber }}.&nbsp;</span>
+        }
+        {{ track.artist }} - {{ track.name }}
+      </span>&nbsp;
+      @if (track.spotifyUrl) {
+        <a [href]="track.spotifyUrl" target="_blank" class="has-text-primary margin-left" title="Écouter sur Spotify">
+          <i class="fa-brands fa-spotify"></i>
+        </a>&nbsp;
+      }
+      @if (track.youtubeUrl) {
+        <a [href]="track.youtubeUrl" target="_blank" class="has-text-danger is-color-black"
+           title="Vidéo YouTube utilisée pour ce morceau">
+          <i class="fa-brands fa-youtube"></i>
+        </a>&nbsp;
+      }
+      @if (track.status === trackStatuses.Completed) {
+        <a href="api/track/download/{{track.id}}" class="has-text-info" title="Télécharger le fichier" download>
+          <i class="fa-solid fa-download"></i>
+        </a>
+      }
+    </div>
+    <div>
+      @if (track.status === trackStatuses.Error) {
+        <i class="fa-solid fa-repeat hover-icon" title="Réessayer" (click)="retry(track.id)"></i>&nbsp;
+      }
+      <i class="fa-solid fa-xmark hover-icon" title="Retirer de la liste" (click)="delete(track.id)"></i>&nbsp;
+      @switch (track.status) {
+        @case (trackStatuses.New) { <span class="tag is-info">En attente</span> }
+        @case (trackStatuses.Searching) { <span class="tag is-warning">Recherche…</span> }
+        @case (trackStatuses.Queued) { <span class="tag is-warning">Trouvé</span> }
+        @case (trackStatuses.Downloading) { <span class="tag is-warning">Téléchargement…</span> }
+        @case (trackStatuses.Completed) { <span class="tag is-success">Terminé</span> }
+        @case (trackStatuses.Error) { <span class="tag is-danger" [title]="track.error">Erreur</span> }
+      }
+    </div>
+  </a>
+}

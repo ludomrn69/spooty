@@ -1,13 +1,13 @@
 import {Component} from '@angular/core';
 import {FormsModule} from "@angular/forms";
-import {CommonModule, NgFor} from "@angular/common";
+import { CommonModule } from "@angular/common";
 import {PlaylistService, PlaylistStatusEnum} from "./services/playlist.service";
 import {PlaylistBoxComponent} from "./components/playlist-box/playlist-box.component";
 import {UsbDialogComponent} from "./components/usb-dialog/usb-dialog.component";
 
 @Component({
     selector: 'app-root',
-    imports: [CommonModule, FormsModule, NgFor, PlaylistBoxComponent, UsbDialogComponent],
+    imports: [CommonModule, FormsModule, PlaylistBoxComponent, UsbDialogComponent],
     templateUrl: './app.component.html',
     styleUrl: './app.component.scss',
     standalone: true,
